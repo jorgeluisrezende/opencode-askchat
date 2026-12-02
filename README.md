@@ -25,6 +25,8 @@ briefing automatically on SessionStart, and the `ask` agent falls back to
   [`examples/agents/ask.md`](examples/agents/ask.md). The installer copies it to
   `~/.config/opencode/agents/ask.md` (or point `options.agent` at any agent you
   already have).
+- **Optional:** ai-memory installed and connected, so new ask sessions receive
+  the project briefing automatically (the plugin does not depend on it).
 
 ## Install
 
@@ -184,6 +186,8 @@ SessionStart da sessão nova.
   [`examples/agents/ask.md`](examples/agents/ask.md). O instalador copia para
   `~/.config/opencode/agents/ask.md` (ou aponte `options.agent` para um agente
   que você já tenha).
+- **Opcional:** ai-memory instalado e conectado, para o briefing do projeto
+  entrar sozinho nas sessões novas (o plugin não depende dele).
 
 ## Instalação
 
