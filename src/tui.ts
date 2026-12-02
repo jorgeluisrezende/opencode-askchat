@@ -18,6 +18,8 @@ type AskOptions = {
   agent?: string
   /** Se true (padrão), o texto digitado após o comando é enviado como pergunta. */
   prompt?: boolean
+  /** Se true, mostra um toast ao carregar (diagnóstico). */
+  debug?: boolean
 }
 
 export default Plugin.define({
@@ -27,7 +29,6 @@ export default Plugin.define({
     const defaultMode: AskMode = options.mode === "fork" ? "fork" : "clean"
     const agent = typeof options.agent === "string" && options.agent.trim() ? options.agent.trim() : "ask"
     const autoPrompt = options.prompt !== false
-
     const toast = (message: string, variant: "success" | "warning" | "error" = "success") =>
       context.ui.toast.show({ title: "ask-chat", message, variant })
 
@@ -136,5 +137,7 @@ export default Plugin.define({
         },
       ],
     }))
+
+    if (options.debug === true) toast("Plugin carregado (debug).")
   },
 })

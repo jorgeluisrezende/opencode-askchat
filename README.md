@@ -35,7 +35,7 @@ Add the plugin to your global `~/.config/opencode/cli.json` (CLI settings, not
 {
   "plugins": [
     {
-      "package": "file:///absolute/path/to/opencode-ask-chat/src/tui.ts",
+      "package": "/absolute/path/to/opencode-ask-chat",
       "options": {
         "mode": "clean",
         "agent": "ask"
@@ -45,8 +45,11 @@ Add the plugin to your global `~/.config/opencode/cli.json` (CLI settings, not
 }
 ```
 
-A relative path works too (`"./plugins/opencode-ask-chat/src/tui.ts"`), as does
-installing the package and using its name once published.
+Point `package` at the **repository directory**, not at `src/tui.ts`. OpenCode
+only exposes TUI features through a package's `exports` (`"./tui"`), and a bare
+`.ts` file path is treated as a server-only plugin. A relative path to the
+directory works too; installing the package and using its name works once
+published.
 
 **Restart the TUI** after adding or upgrading a TUI plugin.
 
@@ -57,6 +60,7 @@ installing the package and using its name once published.
 | `mode`   | `"clean"` | What `/ask` does: `"clean"` (empty session) or `"fork"` (copy the current session's history). |
 | `agent`  | `"ask"`   | Agent ID used in the ask chat.                                      |
 | `prompt` | `true`    | Send the text typed after the command as the first question.       |
+| `debug`  | `false`   | Show a toast when the plugin loads (diagnostics).                   |
 
 ### Optional: quick one-off questions
 
@@ -139,7 +143,7 @@ No `~/.config/opencode/cli.json` (configuração do CLI, não do `opencode.json`
 {
   "plugins": [
     {
-      "package": "file:///caminho/absoluto/para/opencode-ask-chat/src/tui.ts",
+      "package": "/caminho/absoluto/para/opencode-ask-chat",
       "options": {
         "mode": "clean",
         "agent": "ask"
@@ -149,8 +153,13 @@ No `~/.config/opencode/cli.json` (configuração do CLI, não do `opencode.json`
 }
 ```
 
-Caminho relativo também funciona. **Reinicie o TUI** depois de adicionar ou
-atualizar o plugin.
+Aponte `package` para o **diretório do repositório**, não para `src/tui.ts`.
+O OpenCode só expõe recursos de TUI pelos `exports` do pacote (`"./tui"`), e um
+caminho de arquivo `.ts` cru é tratado como plugin só de servidor. Um caminho
+relativo para o diretório também funciona; instalar o pacote e usar o nome
+funciona quando publicado.
+
+**Reinicie o TUI** depois de adicionar ou atualizar o plugin.
 
 ### Opções
 
@@ -159,6 +168,7 @@ atualizar o plugin.
 | `mode`   | `"clean"` | O que o `/ask` faz: `"clean"` (sessão vazia) ou `"fork"` (copia o histórico da sessão atual). |
 | `agent`  | `"ask"`   | ID do agente usado no chat.                                        |
 | `prompt` | `true`    | Envia o texto digitado após o comando como primeira pergunta.      |
+| `debug`  | `false`   | Mostra um toast ao carregar o plugin (diagnóstico).                 |
 
 ### Opcional: perguntas relâmpago
 

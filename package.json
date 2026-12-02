@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "OpenCode TUI plugin: open a read-only ask chat in its own session (clean or forked), with optional ai-memory grounding.",
   "type": "module",
+  "main": "./src/tui.ts",
   "exports": {
     ".": "./src/tui.ts",
     "./tui": "./src/tui.ts"
