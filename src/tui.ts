@@ -18,8 +18,22 @@ type AskOptions = {
   agent?: string
   /** Se true (padrão), o texto digitado após o comando é enviado como pergunta. */
   prompt?: boolean
+  /** Modelo do chat: "provider/model" ou "provider/model#variant". */
+  model?: string
   /** Se true, mostra um toast ao carregar (diagnóstico). */
   debug?: boolean
+}
+
+type ModelRef = { providerID: string; id: string; variant?: string }
+
+function parseModel(value: unknown): ModelRef | undefined {
+  if (typeof value !== "string") return undefined
+  const raw = value.trim()
+  if (!raw) return undefined
+  const [ref, variant] = raw.split("#")
+  const slash = ref.indexOf("/")
+  if (slash <= 0 || slash === ref.length - 1) return undefined
+  return { providerID: ref.slice(0, slash), id: ref.slice(slash + 1), ...(variant ? { variant } : {}) }
 }
 
 export default Plugin.define({
@@ -64,6 +78,7 @@ export default Plugin.define({
 
     async function openChat(requested: AskMode, input?: string) {
       const location = context.location ?? context.data.location.default()
+      const model = parseModel(options.model)
       let mode: AskMode = requested
       let sessionID: string | undefined
 
@@ -76,12 +91,17 @@ export default Plugin.define({
           } else {
             const forked = unwrap(await context.client.session.fork({ sessionID: parentID }))
             sessionID = forked?.id
-            if (sessionID) await context.client.session.switchAgent({ sessionID, agent })
+            if (sessionID) {
+              await context.client.session.switchAgent({ sessionID, agent })
+              if (model) await context.client.session.switchModel({ sessionID, model })
+            }
           }
         }
 
         if (!sessionID) {
-          const created = unwrap(await context.client.session.create({ title: "Chat ask", agent, location }))
+          const created = unwrap(
+            await context.client.session.create({ title: "Chat ask", agent, location, ...(model ? { model } : {}) }),
+          )
           sessionID = created?.id
         }
       } catch (error) {

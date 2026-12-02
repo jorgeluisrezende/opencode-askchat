@@ -1,0 +1,220 @@
+#!/usr/bin/env bash
+# opencodeaskchat installer — instala/reconfigura o plugin opencode-ask-chat.
+#
+# Uso:
+#   ./install.sh [--model provedor/modelo[#variante]] [--mode clean|fork]
+#                [--agent ID] [--no-bg] [--dir CAMINHO] [--uninstall]
+#
+# Rodando do repositório, usa o próprio checkout como plugin.
+# Rodando via curl | bash, clona para ~/.config/opencode/plugins/opencodeaskchat.
+set -euo pipefail
+
+REPO_URL="${ASKCHAT_REPO_URL:-https://github.com/jorgeluisrezende/opencodeaskchat.git}"
+NAME="opencodeaskchat"
+
+MODEL=""
+MODE="clean"
+AGENT="ask"
+WITH_BG=1
+UNINSTALL=0
+DIR_OVERRIDE=""
+
+usage() {
+  cat <<'EOF'
+opencodeaskchat installer
+
+  --model provedor/modelo[#variante]  Modelo fixo do chat (ex.: opencode-go/hy4-flash)
+  --mode clean|fork                   O que /ask faz (padrão: clean)
+  --agent ID                          Agente do chat (padrão: ask)
+  --no-bg                             Não instalar o comando /ask-bg
+  --dir CAMINHO                       Diretório do plugin (padrão: o próprio repo ou
+                                      ~/.config/opencode/plugins/opencodeaskchat)
+  --uninstall                         Remove a entrada do cli.json e o clone do plugin
+  -h, --help                          Esta ajuda
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --model)      MODEL="${2:?falta o valor de --model}"; shift 2 ;;
+    --model=*)    MODEL="${1#*=}"; shift ;;
+    --mode)       MODE="${2:?falta o valor de --mode}"; shift 2 ;;
+    --mode=*)     MODE="${1#*=}"; shift ;;
+    --agent)      AGENT="${2:?falta o valor de --agent}"; shift 2 ;;
+    --agent=*)    AGENT="${1#*=}"; shift ;;
+    --dir)        DIR_OVERRIDE="${2:?falta o valor de --dir}"; shift 2 ;;
+    --dir=*)      DIR_OVERRIDE="${1#*=}"; shift ;;
+    --no-bg)      WITH_BG=0; shift ;;
+    --uninstall)  UNINSTALL=1; shift ;;
+    -h|--help)    usage; exit 0 ;;
+    *)            echo "Opção desconhecida: $1" >&2; usage >&2; exit 1 ;;
+  esac
+done
+
+case "$MODE" in clean|fork) ;; *) echo "--mode deve ser 'clean' ou 'fork'" >&2; exit 1 ;; esac
+if [ -n "$MODEL" ] && ! printf '%s' "$MODEL" | grep -q '/'; then
+  echo "--model deve ser no formato provedor/modelo[#variante]" >&2
+  exit 1
+fi
+
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
+CLI_JSON="$CONFIG_DIR/cli.json"
+mkdir -p "$CONFIG_DIR"
+
+if command -v opencode >/dev/null 2>&1; then
+  echo "• OpenCode: $(opencode --version 2>/dev/null || echo 'versão desconhecida')"
+else
+  echo "! 'opencode' não está no PATH — instale o OpenCode V2 antes de usar o plugin." >&2
+fi
+
+merge_cli_json() {
+  local action="$1"
+  if command -v python3 >/dev/null 2>&1; then
+    python3 - "$CLI_JSON" "$PLUGIN_DIR" "$MODE" "$AGENT" "$MODEL" "$action" <<'PY'
+import json, os, sys
+
+path, pkg, mode, agent, model, action = sys.argv[1:7]
+
+data = {}
+if os.path.exists(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except Exception as exc:
+        print("! cli.json inválido, não vou tocá-lo: %s" % exc, file=sys.stderr)
+        sys.exit(2)
+
+plugins = data.get("plugins")
+if not isinstance(plugins, list):
+    plugins = []
+
+def target_of(item):
+    if isinstance(item, dict):
+        return item.get("package")
+    return item
+
+def is_ours(item):
+    target = target_of(item)
+    if not isinstance(target, str):
+        return False
+    if os.path.abspath(os.path.expanduser(target.rstrip("/"))) == os.path.abspath(os.path.expanduser(pkg.rstrip("/"))):
+        return True
+    return os.path.basename(target.rstrip("/")) == "opencodeaskchat"
+
+def is_our_clone(item):
+    target = target_of(item)
+    return isinstance(target, str) and os.path.basename(target.rstrip("/")) == "opencodeaskchat"
+
+kept = [item for item in plugins if not is_ours(item)]
+
+if action == "install":
+    options = {"mode": mode, "agent": agent}
+    if model:
+        options["model"] = model
+    kept.append({"package": pkg, "options": options})
+
+data["plugins"] = kept
+tmp = path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as fh:
+    json.dump(data, fh, indent=2, ensure_ascii=False)
+    fh.write("\n")
+os.replace(tmp, path)
+print("• cli.json %s: %s" % ("atualizado" if action == "install" else "limpo", path))
+PY
+  elif command -v node >/dev/null 2>&1; then
+    node - "$CLI_JSON" "$PLUGIN_DIR" "$MODE" "$AGENT" "$MODEL" "$action" <<'JS'
+const fs = require("fs"), path = require("path")
+const [file, pkg, mode, agent, model, action] = process.argv.slice(2)
+let data = {}
+if (fs.existsSync(file)) {
+  try { data = JSON.parse(fs.readFileSync(file, "utf8")) } catch (e) { console.error("! cli.json inválido, não vou tocá-lo: " + e.message); process.exit(2) }
+}
+let plugins = Array.isArray(data.plugins) ? data.plugins : []
+const targetOf = (item) => (item && typeof item === "object" ? item.package : item)
+const same = (a, b) => path.resolve(String(a).replace(/\/+$/, "")) === path.resolve(String(b).replace(/\/+$/, ""))
+const base = (a) => path.basename(String(a).replace(/\/+$/, ""))
+const kept = plugins.filter((item) => {
+  const target = targetOf(item)
+  if (typeof target !== "string") return true
+  if (same(target, pkg)) return false
+  return base(target) !== "opencodeaskchat"
+})
+if (action === "install") {
+  const options = { mode, agent }
+  if (model) options.model = model
+  kept.push({ package: pkg, options })
+}
+data.plugins = kept
+fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\n")
+console.log("• cli.json " + (action === "install" ? "atualizado" : "limpo") + ": " + file)
+JS
+  else
+    echo "! preciso de python3 ou node para editar o cli.json." >&2
+    echo "  Adicione manualmente em $CLI_JSON:" >&2
+    echo '  "plugins": [{ "package": "'"$PLUGIN_DIR"'", "options": { "mode": "'"$MODE"'", "agent": "'"$AGENT"'" } }]' >&2
+    exit 1
+  fi
+}
+
+if [ "$UNINSTALL" = "1" ]; then
+  PLUGIN_DIR="${DIR_OVERRIDE:-$CONFIG_DIR/plugins/$NAME}"
+  merge_cli_json uninstall
+  case "$PLUGIN_DIR" in
+    "$CONFIG_DIR"/plugins/*) rm -rf "$PLUGIN_DIR"; echo "• removido $PLUGIN_DIR" ;;
+    *) echo "• mantendo $PLUGIN_DIR (fora de $CONFIG_DIR/plugins)" ;;
+  esac
+  echo "• agente/commands não foram removidos (apague à mão se quiser)."
+  exit 0
+fi
+
+SCRIPT_DIR=""
+if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
+  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+fi
+
+if [ -n "$DIR_OVERRIDE" ]; then
+  PLUGIN_DIR="$DIR_OVERRIDE"
+elif [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/src/tui.ts" ]; then
+  PLUGIN_DIR="$SCRIPT_DIR"
+  echo "• usando o checkout local: $PLUGIN_DIR"
+else
+  PLUGIN_DIR="$CONFIG_DIR/plugins/$NAME"
+  mkdir -p "$CONFIG_DIR/plugins"
+  if [ -d "$PLUGIN_DIR/.git" ]; then
+    git -C "$PLUGIN_DIR" pull --ff-only
+  elif command -v git >/dev/null 2>&1; then
+    git clone --depth 1 "$REPO_URL" "$PLUGIN_DIR"
+  else
+    SLUG="$(printf '%s' "$REPO_URL" | sed -E 's#^.*github\.com[:/]##; s#\.git$##')"
+    mkdir -p "$PLUGIN_DIR"
+    curl -fsSL "https://codeload.github.com/$SLUG/tar.gz/HEAD" | tar xz --strip-components=1 -C "$PLUGIN_DIR"
+  fi
+fi
+
+[ -f "$PLUGIN_DIR/src/tui.ts" ] || { echo "! plugin não encontrado em $PLUGIN_DIR" >&2; exit 1; }
+
+mkdir -p "$CONFIG_DIR/agents" "$CONFIG_DIR/commands"
+if [ -f "$CONFIG_DIR/agents/ask.md" ]; then
+  echo "• agente ask já existe — mantendo o seu"
+else
+  cp "$PLUGIN_DIR/examples/agents/ask.md" "$CONFIG_DIR/agents/ask.md"
+  echo "• agente ask instalado"
+fi
+
+if [ "$WITH_BG" = "1" ]; then
+  if [ -f "$CONFIG_DIR/commands/ask-bg.md" ]; then
+    echo "• comando /ask-bg já existe — mantendo o seu"
+  else
+    cp "$PLUGIN_DIR/examples/commands/ask-bg.md" "$CONFIG_DIR/commands/ask-bg.md"
+    echo "• comando /ask-bg instalado"
+  fi
+fi
+
+merge_cli_json install
+
+echo
+echo "✔ Pronto. Reinicie o OpenCode (TUI) e teste:"
+echo "   /ask            → chat limpo"
+echo "   /ask-fork       → fork da sessão atual"
+echo "   /ask-bg pergunta → pergunta relâmpago em background"
+[ -n "$MODEL" ] && echo "   modelo fixo: $MODEL"

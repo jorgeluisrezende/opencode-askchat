@@ -1,0 +1,128 @@
+# Install runbook — opencode-ask-chat
+
+> Este arquivo é escrito **para um agente de código** (o seu OpenCode).
+> Se você é humano: abra o OpenCode, cole o prompt da seção "Prompt para
+> colar" e deixe o agente executar. Ou use `install.sh` no terminal.
+
+## Prompt para colar
+
+```
+Instale o plugin opencode-ask-chat no meu OpenCode seguindo este runbook:
+https://raw.githubusercontent.com/jorgeluisrezende/opencodeaskchat/main/docs/INSTALL-RUNBOOK.md
+Use o modelo opencode-go/hy4-flash (troque se eu pedir outro).
+```
+
+## Para o agente
+
+Objetivo: instalar o plugin TUI `opencode-ask-chat` no OpenCode V2 do usuário,
+sem quebrar configurações existentes.
+
+Regras:
+
+- Você precisa de permissão de escrita/edição. Se estiver em um agente somente
+  leitura (Plan), peça ao usuário para trocar para o agente de build.
+- Não sobrescreva arquivos existentes sem avisar o usuário.
+- Pare no primeiro erro e mostre a mensagem completa.
+- Ao final, mostre um resumo exato do que mudou.
+
+### Passos
+
+1. **Detecte o OpenCode e o diretório de configuração**
+
+   ```sh
+   opencode --version        # precisa ser V2 (2.x)
+   echo "${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
+   ```
+
+   Se `opencode` não existir ou não for V2, pare e avise o usuário.
+
+2. **Baixe o plugin**
+
+   Destino padrão: `<config>/plugins/opencodeaskchat`.
+
+   ```sh
+   CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
+   PLUGIN_DIR="$CONFIG/plugins/opencodeaskchat"
+   mkdir -p "$CONFIG/plugins"
+   if [ -d "$PLUGIN_DIR/.git" ]; then
+     git -C "$PLUGIN_DIR" pull --ff-only
+   elif git --version >/dev/null 2>&1; then
+     git clone --depth 1 https://github.com/jorgeluisrezende/opencodeaskchat.git "$PLUGIN_DIR"
+   else
+     mkdir -p "$PLUGIN_DIR"
+     curl -fsSL https://codeload.github.com/jorgeluisrezende/opencodeaskchat/tar.gz/HEAD \
+       | tar xz --strip-components=1 -C "$PLUGIN_DIR"
+   fi
+   ```
+
+   Confira que `"$PLUGIN_DIR/src/tui.ts"` existe.
+
+3. **Instale o agente ask (opcional, mas recomendado)**
+
+   ```sh
+   mkdir -p "$CONFIG/agents"
+   if [ -f "$CONFIG/agents/ask.md" ]; then
+     echo "agente ask já existe; mantenha o do usuário"
+   else
+     cp "$PLUGIN_DIR/examples/agents/ask.md" "$CONFIG/agents/ask.md"
+   fi
+   ```
+
+   O agente é somente leitura (sem edição, sem shell) e pode usar web. Se o
+   usuário quiser outro agente, use `options.agent` no passo 5.
+
+4. **Instale o comando `/ask-bg` (opcional)**
+
+   ```sh
+   mkdir -p "$CONFIG/commands"
+   if [ -f "$CONFIG/commands/ask-bg.md" ]; then
+     echo "comando já existe; mantenha o do usuário"
+   else
+     cp "$PLUGIN_DIR/examples/commands/ask-bg.md" "$CONFIG/commands/ask-bg.md"
+   fi
+   ```
+
+5. **Registre o plugin no `cli.json`**
+
+   Arquivo: `$CONFIG/cli.json` (crie `{}` se não existir).
+
+   Leia o JSON, preserve todas as chaves existentes, remova qualquer entrada
+   de `plugins` cujo `package` seja igual a `$PLUGIN_DIR` (ou termine em
+   `/opencodeaskchat`), e adicione:
+
+   ```json
+   {
+     "package": "<PLUGIN_DIR absoluto>",
+     "options": {
+       "mode": "clean",
+       "agent": "ask",
+       "model": "opencode-go/hy4-flash"
+     }
+   }
+   ```
+
+   Observações:
+
+   - `package` deve apontar para o **diretório** do pacote (com
+     `package.json`), nunca para `src/tui.ts`.
+   - `model` é opcional; formato `provedor/modelo` ou
+     `provedor/modelo#variante`. Sem `model`, a sessão usa o modelo padrão.
+   - `mode`: `"clean"` cria sessão vazia; `"fork"` copia o histórico.
+
+   Valide que o JSON continua parseável (ex.: `python3 -m json.tool`).
+
+6. **Finalize**
+
+   - Mostre o diff/resumo do `cli.json`.
+   - Peça ao usuário para **reiniciar o TUI** (plugins TUI só carregam no
+     start).
+   - Verificação: `/ask` deve abrir uma aba "Chat ask"; `/ask-fork` deve
+     forkar a sessão atual; `/ask-bg pergunta` deve responder em background.
+   - Se algo falhar: abra `/plugins` no TUI (mostra estado/erro de cada
+     plugin) e o log em `~/.local/share/opencode/log/opencode.log`.
+
+### Rollback
+
+- Reverter: remova a entrada do `cli.json` e apague `$PLUGIN_DIR`.
+- Instalador automático alternativo: `install.sh` (mesmo resultado) ou
+  `install.sh --uninstall`.

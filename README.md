@@ -14,42 +14,81 @@ belongs to the parent), so you can't keep asking follow-ups there. `ask-chat`
 solves that by creating a **real top-level session** you type into, and taking
 you straight to it.
 
-It can optionally be grounded by [ai-memory](https://opencode.ai): new sessions
-receive the project briefing automatically on SessionStart, and the `ask` agent
-falls back to `memory_briefing` when needed.
+It can optionally be grounded by ai-memory: new sessions receive the project
+briefing automatically on SessionStart, and the `ask` agent falls back to
+`memory_briefing` when needed.
 
 ## Requirements
 
 - OpenCode **V2** (TUI)
 - An agent to answer questions. This repo ships one:
-  [`examples/agents/ask.md`](examples/agents/ask.md). Copy it to
+  [`examples/agents/ask.md`](examples/agents/ask.md). The installer copies it to
   `~/.config/opencode/agents/ask.md` (or point `options.agent` at any agent you
   already have).
 
 ## Install
 
-Add the plugin to your global `~/.config/opencode/cli.json` (CLI settings, not
-`opencode.json`):
+Three ways, pick one.
+
+### 1. Let your OpenCode agent install it (recommended)
+
+Open OpenCode in any project, make sure you are in a write-capable agent
+(Build), and paste:
+
+```
+Install the opencode-ask-chat plugin following this runbook:
+https://raw.githubusercontent.com/jorgeluisrezende/opencodeaskchat/main/docs/INSTALL-RUNBOOK.md
+Use the model opencode-go/hy4-flash (change it if I ask for another one).
+```
+
+The agent downloads the repo, merges the plugin entry into your `cli.json`
+without touching your other settings, installs the example agent, and tells you
+what changed. The runbook it follows is
+[`docs/INSTALL-RUNBOOK.md`](docs/INSTALL-RUNBOOK.md).
+
+### 2. Shell installer
+
+From a terminal (or inside the TUI's shell mode: type `!` then the command):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/jorgeluisrezende/opencodeaskchat/main/install.sh \
+  | bash -s -- --model opencode-go/hy4-flash
+```
+
+From a clone:
+
+```sh
+./install.sh --model opencode-go/hy4-flash --mode clean
+```
+
+Flags: `--model provider/model[#variant]`, `--mode clean|fork`, `--agent ID`,
+`--no-bg`, `--dir PATH`, `--uninstall`. The installer is idempotent: it
+replaces only its own entry in `cli.json`, keeps existing files, and uses the
+checkout itself when run from a clone.
+
+### 3. Manual
 
 ```jsonc
+// ~/.config/opencode/cli.json (CLI settings, not opencode.json)
 {
   "plugins": [
     {
-      "package": "/absolute/path/to/opencode-ask-chat",
+      "package": "/absolute/path/to/opencodeaskchat",
       "options": {
         "mode": "clean",
-        "agent": "ask"
+        "agent": "ask",
+        "model": "opencode-go/hy4-flash"
       }
     }
   ]
 }
 ```
 
-Point `package` at the **repository directory**, not at `src/tui.ts`. OpenCode
-only exposes TUI features through a package's `exports` (`"./tui"`), and a bare
-`.ts` file path is treated as a server-only plugin. A relative path to the
-directory works too; installing the package and using its name works once
-published.
+Point `package` at the **package directory**, not at `src/tui.ts`. OpenCode only
+exposes TUI features through a package's `exports` (`"./tui"`), and a bare `.ts`
+file path is treated as a server-only plugin. Then copy
+`examples/agents/ask.md` to `~/.config/opencode/agents/` (and optionally
+`examples/commands/ask-bg.md` to `~/.config/opencode/commands/`).
 
 **Restart the TUI** after adding or upgrading a TUI plugin.
 
@@ -59,13 +98,14 @@ published.
 | -------- | --------- | ------------------------------------------------------------------ |
 | `mode`   | `"clean"` | What `/ask` does: `"clean"` (empty session) or `"fork"` (copy the current session's history). |
 | `agent`  | `"ask"`   | Agent ID used in the ask chat.                                      |
+| `model`  | unset     | Fixed model: `provider/model` or `provider/model#variant`. Unset uses the session default. |
 | `prompt` | `true`    | Send the text typed after the command as the first question.       |
 | `debug`  | `false`   | Show a toast when the plugin loads (diagnostics).                   |
 
 ### Optional: quick one-off questions
 
 [`examples/commands/ask-bg.md`](examples/commands/ask-bg.md) adds `/ask-bg`, a
-fire-and-forget question in a background child session (report comes back to
+fire-and-forget question in a background child session (the report comes back to
 your session). Copy it to `~/.config/opencode/commands/ask-bg.md`.
 
 ## Usage
@@ -85,9 +125,11 @@ are natural. Close the tab to leave; your plan/build session is untouched.
 
 ## How it works
 
-- `clean`: `POST /api/session` with `{ agent }` → a new top-level session.
-- `fork`: `POST /api/session/{current}/fork` (no `before` = full history) then
-  `POST /api/session/{id}/agent` to switch it to the ask agent.
+- `clean`: `POST /api/session` with `{ agent, model? }` → a new top-level
+  session.
+- `fork`: `POST /api/session/{current}/fork` (no `before` = full history), then
+  `POST /api/session/{id}/agent` and `POST /api/session/{id}/model` to switch it
+  to the ask agent and the configured model.
 - Then the plugin focuses the new session tab (`context.ui.tabs.focus`), or
   navigates to it when tabs are disabled.
 - With ai-memory installed, the SessionStart hook injects the project briefing.
@@ -98,7 +140,11 @@ client-side plus plain session API calls.
 ## Notes and limitations
 
 - TUI plugin APIs are the fastest-moving part of OpenCode. If an update breaks
-  the plugin, check the console/log and open an issue.
+  the plugin, run `/plugins` in the TUI (it shows each plugin's state/error) and
+  check `~/.local/share/opencode/log/opencode.log`.
+- Free models on OpenCode's default provider train on request data. For
+  questions, prefer a cheap paid model on your provider (e.g.
+  `opencode-go/hy4-flash`) and set it with `options.model`.
 - The `ask` agent in the examples is read-only (no edits, no shell) and may use
   the web. Adjust its permissions to taste.
 - Forking copies the transcript, so it costs the same context as the original
@@ -124,40 +170,79 @@ pai), então não dá para continuar perguntando nelas. O `ask-chat` cria uma
 **sessão de nível primário** de verdade, onde você digita, e já te leva para
 ela.
 
-Se o [ai-memory](https://opencode.ai) estiver configurado, o briefing do
-projeto entra sozinho no SessionStart da sessão nova.
+Se o ai-memory estiver configurado, o briefing do projeto entra sozinho no
+SessionStart da sessão nova.
 
 ## Requisitos
 
 - OpenCode **V2** (TUI)
 - Um agente para responder. O repo inclui um:
-  [`examples/agents/ask.md`](examples/agents/ask.md). Copie para
+  [`examples/agents/ask.md`](examples/agents/ask.md). O instalador copia para
   `~/.config/opencode/agents/ask.md` (ou aponte `options.agent` para um agente
   que você já tenha).
 
 ## Instalação
 
-No `~/.config/opencode/cli.json` (configuração do CLI, não do `opencode.json`):
+Três formas, escolha uma.
+
+### 1. Deixe o agente do seu OpenCode instalar (recomendado)
+
+Abra o OpenCode em qualquer projeto, confirme que está num agente com escrita
+(Build) e cole:
+
+```
+Instale o plugin opencode-ask-chat seguindo este runbook:
+https://raw.githubusercontent.com/jorgeluisrezende/opencodeaskchat/main/docs/INSTALL-RUNBOOK.md
+Use o modelo opencode-go/hy4-flash (troque se eu pedir outro).
+```
+
+O agente baixa o repo, mescla a entrada no seu `cli.json` sem tocar nas outras
+configurações, instala o agente de exemplo e informa o que mudou. O runbook que
+ele segue é [`docs/INSTALL-RUNBOOK.md`](docs/INSTALL-RUNBOOK.md).
+
+### 2. Instalador shell
+
+Num terminal (ou no modo shell do TUI: digite `!` e o comando):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/jorgeluisrezende/opencodeaskchat/main/install.sh \
+  | bash -s -- --model opencode-go/hy4-flash
+```
+
+De um clone:
+
+```sh
+./install.sh --model opencode-go/hy4-flash --mode clean
+```
+
+Flags: `--model provedor/modelo[#variante]`, `--mode clean|fork`, `--agent ID`,
+`--no-bg`, `--dir CAMINHO`, `--uninstall`. O instalador é idempotente: substitui
+só a própria entrada no `cli.json`, preserva arquivos existentes e usa o próprio
+checkout quando rodado de um clone.
+
+### 3. Manual
 
 ```jsonc
+// ~/.config/opencode/cli.json (configuração do CLI, não do opencode.json)
 {
   "plugins": [
     {
-      "package": "/caminho/absoluto/para/opencode-ask-chat",
+      "package": "/caminho/absoluto/para/opencodeaskchat",
       "options": {
         "mode": "clean",
-        "agent": "ask"
+        "agent": "ask",
+        "model": "opencode-go/hy4-flash"
       }
     }
   ]
 }
 ```
 
-Aponte `package` para o **diretório do repositório**, não para `src/tui.ts`.
-O OpenCode só expõe recursos de TUI pelos `exports` do pacote (`"./tui"`), e um
-caminho de arquivo `.ts` cru é tratado como plugin só de servidor. Um caminho
-relativo para o diretório também funciona; instalar o pacote e usar o nome
-funciona quando publicado.
+Aponte `package` para o **diretório do pacote**, não para `src/tui.ts`. O
+OpenCode só expõe recursos de TUI pelos `exports` do pacote (`"./tui"`), e um
+caminho de arquivo `.ts` cru é tratado como plugin só de servidor. Depois copie
+`examples/agents/ask.md` para `~/.config/opencode/agents/` (e, se quiser,
+`examples/commands/ask-bg.md` para `~/.config/opencode/commands/`).
 
 **Reinicie o TUI** depois de adicionar ou atualizar o plugin.
 
@@ -167,6 +252,7 @@ funciona quando publicado.
 | -------- | --------- | ------------------------------------------------------------------ |
 | `mode`   | `"clean"` | O que o `/ask` faz: `"clean"` (sessão vazia) ou `"fork"` (copia o histórico da sessão atual). |
 | `agent`  | `"ask"`   | ID do agente usado no chat.                                        |
+| `model`  | ausente   | Modelo fixo: `provedor/modelo` ou `provedor/modelo#variante`. Sem isso, usa o padrão da sessão. |
 | `prompt` | `true`    | Envia o texto digitado após o comando como primeira pergunta.      |
 | `debug`  | `false`   | Mostra um toast ao carregar o plugin (diagnóstico).                 |
 
@@ -194,9 +280,11 @@ intacta.
 
 ## Como funciona
 
-- `clean`: `POST /api/session` com `{ agent }` → sessão nova de nível primário.
-- `fork`: `POST /api/session/{atual}/fork` (sem `before` = histórico completo)
-  e `POST /api/session/{id}/agent` para trocar para o agente ask.
+- `clean`: `POST /api/session` com `{ agent, model? }` → sessão nova de nível
+  primário.
+- `fork`: `POST /api/session/{atual}/fork` (sem `before` = histórico completo),
+  depois `POST /api/session/{id}/agent` e `POST /api/session/{id}/model` para
+  trocar o agente e fixar o modelo.
 - Depois o plugin foca a aba da sessão nova (`context.ui.tabs.focus`), ou
   navega até ela quando abas estão desabilitadas.
 - Com o ai-memory instalado, o hook SessionStart injeta o briefing do projeto.
@@ -207,7 +295,11 @@ de API de sessão.
 ## Limitações
 
 - A API de plugins do TUI é a parte mais volátil do OpenCode. Se uma atualização
-  quebrar, veja o log e abra uma issue.
+  quebrar, rode `/plugins` no TUI (mostra estado/erro de cada plugin) e veja
+  `~/.local/share/opencode/log/opencode.log`.
+- Modelos grátis do provider padrão do OpenCode treinam nos seus dados. Para
+  perguntas, prefira um modelo pago barato do seu provider (ex.:
+  `opencode-go/hy4-flash`) e configure via `options.model`.
 - O agente `ask` dos exemplos é somente leitura (sem edição, sem shell) e pode
   usar a web. Ajuste as permissões ao seu gosto.
 - Fork copia o transcript, então custa o mesmo contexto da sessão original.
