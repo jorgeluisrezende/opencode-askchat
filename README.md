@@ -99,6 +99,7 @@ file path is treated as a server-only plugin. Then copy
 | `mode`   | `"clean"` | What `/ask` does: `"clean"` (empty session) or `"fork"` (copy the current session's history). |
 | `agent`  | `"ask"`   | Agent ID used in the ask chat.                                      |
 | `model`  | unset     | Fixed model: `provider/model` or `provider/model#variant`. Unset uses the session default. |
+| `link`   | `true`    | Inject a short origin summary (parent session, project, recent topics) into the new chat as a synthetic message — the model reads it, no model turn is spent. |
 | `prompt` | `true`    | Send the text typed after the command as the first question.       |
 | `debug`  | `false`   | Show a toast when the plugin loads (diagnostics).                   |
 
@@ -132,6 +133,9 @@ are natural. Close the tab to leave; your plan/build session is untouched.
   to the ask agent and the configured model.
 - Then the plugin focuses the new session tab (`context.ui.tabs.focus`), or
   navigates to it when tabs are disabled.
+- In `clean` mode with `link` on, a synthetic message (`POST .../synthetic`,
+  `resume: false`) tells the new chat which session/project it came from and
+  what the recent topics were — context without a model turn.
 - With ai-memory installed, the SessionStart hook injects the project briefing.
 
 Nothing is sent to a model to dispatch the command; the work is entirely
@@ -253,6 +257,7 @@ caminho de arquivo `.ts` cru é tratado como plugin só de servidor. Depois copi
 | `mode`   | `"clean"` | O que o `/ask` faz: `"clean"` (sessão vazia) ou `"fork"` (copia o histórico da sessão atual). |
 | `agent`  | `"ask"`   | ID do agente usado no chat.                                        |
 | `model`  | ausente   | Modelo fixo: `provedor/modelo` ou `provedor/modelo#variante`. Sem isso, usa o padrão da sessão. |
+| `link`   | `true`    | Injeta no chat novo um resumo da origem (sessão pai, projeto, últimos assuntos) como mensagem sintética — o modelo lê, sem gastar turno. |
 | `prompt` | `true`    | Envia o texto digitado após o comando como primeira pergunta.      |
 | `debug`  | `false`   | Mostra um toast ao carregar o plugin (diagnóstico).                 |
 
@@ -287,6 +292,10 @@ intacta.
   trocar o agente e fixar o modelo.
 - Depois o plugin foca a aba da sessão nova (`context.ui.tabs.focus`), ou
   navega até ela quando abas estão desabilitadas.
+- No modo `clean` com `link` ligado, uma mensagem sintética
+  (`POST .../synthetic`, `resume: false`) diz ao chat novo de qual
+  sessão/projeto ele veio e quais foram os últimos assuntos — contexto sem
+  gastar turno.
 - Com o ai-memory instalado, o hook SessionStart injeta o briefing do projeto.
 
 Nada é enviado a um modelo para despachar o comando; é tudo cliente + chamadas

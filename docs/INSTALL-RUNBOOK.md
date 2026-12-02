@@ -96,7 +96,8 @@ Regras:
      "options": {
        "mode": "clean",
        "agent": "ask",
-       "model": "opencode-go/hy4-flash"
+       "model": "opencode-go/hy4-flash",
+       "link": true
      }
    }
    ```
@@ -108,6 +109,9 @@ Regras:
    - `model` é opcional; formato `provedor/modelo` ou
      `provedor/modelo#variante`. Sem `model`, a sessão usa o modelo padrão.
    - `mode`: `"clean"` cria sessão vazia; `"fork"` copia o histórico.
+   - `link` (padrão `true`): injeta no chat limpo um resumo da sessão de
+     origem (título, projeto, últimos assuntos) via mensagem sintética, sem
+     disparar turno do modelo.
 
    Valide que o JSON continua parseável (ex.: `python3 -m json.tool`).
 

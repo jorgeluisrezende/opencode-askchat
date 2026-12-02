@@ -20,8 +20,15 @@ type AskOptions = {
   prompt?: boolean
   /** Modelo do chat: "provider/model" ou "provider/model#variant". */
   model?: string
+  /** Injeta no chat novo um resumo vinculado à sessão/projeto de origem (padrão: true). */
+  link?: boolean
   /** Se true, mostra um toast ao carregar (diagnóstico). */
   debug?: boolean
+}
+
+function clip(value: string, max = 400): string {
+  const clean = value.replace(/\s+/g, " ").trim()
+  return clean.length > max ? clean.slice(0, max - 1) + "…" : clean
 }
 
 type ModelRef = { providerID: string; id: string; variant?: string }
@@ -57,6 +64,63 @@ export default Plugin.define({
     // O client pode devolver o corpo direto ou embrulhado em { data }.
     const unwrap = (response: any): any =>
       response && typeof response === "object" && "data" in response ? response.data : response
+
+    const messageText = (message: any): string => {
+      if (typeof message?.text === "string") return message.text
+      const parts = Array.isArray(message?.parts)
+        ? message.parts
+        : Array.isArray(message?.content)
+          ? message.content
+          : []
+      return parts
+        .filter((part: any) => part?.type === "text" && typeof part.text === "string")
+        .map((part: any) => String(part.text))
+        .join("\n")
+    }
+
+    const messageRole = (message: any): string | undefined =>
+      message?.type ?? message?.role ?? message?.info?.role
+
+    const recentUserPrompts = (sessionID: string, limit = 2): string[] => {
+      try {
+        const messages = context.data.session.message.list(sessionID) ?? []
+        return messages
+          .filter((message: any) => messageRole(message) === "user")
+          .map(messageText)
+          .filter((text: string) => text.trim().length > 0)
+          .slice(-limit)
+          .map((text: string) => clip(text))
+      } catch {
+        return []
+      }
+    }
+
+    // Contexto de origem injetado no chat novo (o modelo lê como entrada do
+    // usuário, sem disparar turno: resume: false).
+    const buildBridge = (parentID: string): string | undefined => {
+      const parent = context.data.session.get(parentID) as any
+      const title = typeof parent?.title === "string" ? parent.title.trim() : ""
+      const agentID = typeof parent?.agent === "string" ? parent.agent.trim() : ""
+      const directory = (context.location ?? context.data.location.default())?.directory
+      const prompts = recentUserPrompts(parentID)
+      const origin = [
+        title ? `sessão "${title}"` : `sessão ${parentID}`,
+        agentID ? `agente ${agentID}` : undefined,
+        directory ? `projeto ${directory}` : undefined,
+      ]
+        .filter(Boolean)
+        .join(", ")
+      const lines = [
+        "[Contexto vinculado] Este chat foi aberto via /ask.",
+        `Origem: ${origin}.`,
+      ]
+      if (prompts.length > 0) {
+        lines.push("Últimos assuntos do chat de origem:")
+        for (const prompt of prompts) lines.push(`- "${prompt}"`)
+      }
+      lines.push("Use isto apenas como contexto de origem; o histórico completo não foi copiado.")
+      return lines.join("\n")
+    }
 
     async function submit(sessionID: string, text: string) {
       // O primeiro prompt logo após criar a sessão pode se perder numa corrida
@@ -99,10 +163,30 @@ export default Plugin.define({
         }
 
         if (!sessionID) {
+          const parentID = currentSessionID()
+          const parent = parentID ? (context.data.session.get(parentID) as any) : undefined
+          const parentTitle = typeof parent?.title === "string" ? clip(parent.title, 48) : ""
+          const title = parentTitle ? `Chat ask — ${parentTitle}` : "Chat ask"
           const created = unwrap(
-            await context.client.session.create({ title: "Chat ask", agent, location, ...(model ? { model } : {}) }),
+            await context.client.session.create({ title, agent, location, ...(model ? { model } : {}) }),
           )
           sessionID = created?.id
+
+          if (sessionID && options.link !== false && parentID) {
+            const bridge = buildBridge(parentID)
+            if (bridge) {
+              try {
+                await context.client.session.synthetic({
+                  sessionID,
+                  text: bridge,
+                  description: "Contexto vinculado",
+                  resume: false,
+                })
+              } catch {
+                // A ponte é opcional; não bloqueia a abertura do chat.
+              }
+            }
+          }
         }
       } catch (error) {
         toast(`Não consegui criar o chat: ${String(error)}`, "error")
