@@ -8,7 +8,7 @@
 
 ```
 Instale o plugin opencode-ask-chat no meu OpenCode seguindo este runbook:
-https://raw.githubusercontent.com/jorgeluisrezende/opencodeaskchat/main/docs/INSTALL-RUNBOOK.md
+https://raw.githubusercontent.com/jorgeluisrezende/opencode-askchat/main/docs/INSTALL-RUNBOOK.md
 Use o modelo opencode-go/hy4-flash (troque se eu pedir outro).
 ```
 
@@ -38,19 +38,19 @@ Regras:
 
 2. **Baixe o plugin**
 
-   Destino padrão: `<config>/plugins/opencodeaskchat`.
+   Destino padrão: `<config>/plugins/opencode-askchat`.
 
    ```sh
    CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
-   PLUGIN_DIR="$CONFIG/plugins/opencodeaskchat"
+   PLUGIN_DIR="$CONFIG/plugins/opencode-askchat"
    mkdir -p "$CONFIG/plugins"
    if [ -d "$PLUGIN_DIR/.git" ]; then
      git -C "$PLUGIN_DIR" pull --ff-only
    elif git --version >/dev/null 2>&1; then
-     git clone --depth 1 https://github.com/jorgeluisrezende/opencodeaskchat.git "$PLUGIN_DIR"
+     git clone --depth 1 https://github.com/jorgeluisrezende/opencode-askchat.git "$PLUGIN_DIR"
    else
      mkdir -p "$PLUGIN_DIR"
-     curl -fsSL https://codeload.github.com/jorgeluisrezende/opencodeaskchat/tar.gz/HEAD \
+     curl -fsSL https://codeload.github.com/jorgeluisrezende/opencode-askchat/tar.gz/HEAD \
        | tar xz --strip-components=1 -C "$PLUGIN_DIR"
    fi
    ```
@@ -88,7 +88,7 @@ Regras:
 
    Leia o JSON, preserve todas as chaves existentes, remova qualquer entrada
    de `plugins` cujo `package` seja igual a `$PLUGIN_DIR` (ou termine em
-   `/opencodeaskchat`), e adicione:
+   `/opencode-askchat`), e adicione:
 
    ```json
    {

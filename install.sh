@@ -6,11 +6,11 @@
 #                [--agent ID] [--no-bg] [--dir CAMINHO] [--uninstall]
 #
 # Rodando do repositório, usa o próprio checkout como plugin.
-# Rodando via curl | bash, clona para ~/.config/opencode/plugins/opencodeaskchat.
+# Rodando via curl | bash, clona para ~/.config/opencode/plugins/opencode-askchat.
 set -euo pipefail
 
-REPO_URL="${ASKCHAT_REPO_URL:-https://github.com/jorgeluisrezende/opencodeaskchat.git}"
-NAME="opencodeaskchat"
+REPO_URL="${ASKCHAT_REPO_URL:-https://github.com/jorgeluisrezende/opencode-askchat.git}"
+NAME="opencode-askchat"
 
 MODEL=""
 MODE="clean"
@@ -28,7 +28,7 @@ opencodeaskchat installer
   --agent ID                          Agente do chat (padrão: ask)
   --no-bg                             Não instalar o comando /ask-bg
   --dir CAMINHO                       Diretório do plugin (padrão: o próprio repo ou
-                                      ~/.config/opencode/plugins/opencodeaskchat)
+                                      ~/.config/opencode/plugins/opencode-askchat)
   --uninstall                         Remove a entrada do cli.json e o clone do plugin
   -h, --help                          Esta ajuda
 EOF
@@ -99,11 +99,11 @@ def is_ours(item):
         return False
     if os.path.abspath(os.path.expanduser(target.rstrip("/"))) == os.path.abspath(os.path.expanduser(pkg.rstrip("/"))):
         return True
-    return os.path.basename(target.rstrip("/")) == "opencodeaskchat"
+    return os.path.basename(target.rstrip("/")) in ("opencode-askchat", "opencodeaskchat")
 
 def is_our_clone(item):
     target = target_of(item)
-    return isinstance(target, str) and os.path.basename(target.rstrip("/")) == "opencodeaskchat"
+    return isinstance(target, str) and os.path.basename(target.rstrip("/")) in ("opencode-askchat", "opencodeaskchat")
 
 kept = [item for item in plugins if not is_ours(item)]
 
@@ -137,7 +137,7 @@ const kept = plugins.filter((item) => {
   const target = targetOf(item)
   if (typeof target !== "string") return true
   if (same(target, pkg)) return false
-  return base(target) !== "opencodeaskchat"
+  return base(target) !== "opencode-askchat" && base(target) !== "opencodeaskchat"
 })
 if (action === "install") {
   const options = { mode, agent }

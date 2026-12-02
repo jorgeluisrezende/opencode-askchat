@@ -37,7 +37,7 @@ Open OpenCode in any project, make sure you are in a write-capable agent
 
 ```
 Install the opencode-ask-chat plugin following this runbook:
-https://raw.githubusercontent.com/jorgeluisrezende/opencodeaskchat/main/docs/INSTALL-RUNBOOK.md
+https://raw.githubusercontent.com/jorgeluisrezende/opencode-askchat/main/docs/INSTALL-RUNBOOK.md
 Use the model opencode-go/hy4-flash (change it if I ask for another one).
 ```
 
@@ -51,7 +51,7 @@ what changed. The runbook it follows is
 From a terminal (or inside the TUI's shell mode: type `!` then the command):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jorgeluisrezende/opencodeaskchat/main/install.sh \
+curl -fsSL https://raw.githubusercontent.com/jorgeluisrezende/opencode-askchat/main/install.sh \
   | bash -s -- --model opencode-go/hy4-flash
 ```
 
@@ -73,7 +73,7 @@ checkout itself when run from a clone.
 {
   "plugins": [
     {
-      "package": "/absolute/path/to/opencodeaskchat",
+      "package": "/absolute/path/to/opencode-askchat",
       "options": {
         "mode": "clean",
         "agent": "ask",
@@ -196,7 +196,7 @@ Abra o OpenCode em qualquer projeto, confirme que está num agente com escrita
 
 ```
 Instale o plugin opencode-ask-chat seguindo este runbook:
-https://raw.githubusercontent.com/jorgeluisrezende/opencodeaskchat/main/docs/INSTALL-RUNBOOK.md
+https://raw.githubusercontent.com/jorgeluisrezende/opencode-askchat/main/docs/INSTALL-RUNBOOK.md
 Use o modelo opencode-go/hy4-flash (troque se eu pedir outro).
 ```
 
@@ -209,7 +209,7 @@ ele segue é [`docs/INSTALL-RUNBOOK.md`](docs/INSTALL-RUNBOOK.md).
 Num terminal (ou no modo shell do TUI: digite `!` e o comando):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/jorgeluisrezende/opencodeaskchat/main/install.sh \
+curl -fsSL https://raw.githubusercontent.com/jorgeluisrezende/opencode-askchat/main/install.sh \
   | bash -s -- --model opencode-go/hy4-flash
 ```
 
@@ -231,7 +231,7 @@ checkout quando rodado de um clone.
 {
   "plugins": [
     {
-      "package": "/caminho/absoluto/para/opencodeaskchat",
+      "package": "/caminho/absoluto/para/opencode-askchat",
       "options": {
         "mode": "clean",
         "agent": "ask",
