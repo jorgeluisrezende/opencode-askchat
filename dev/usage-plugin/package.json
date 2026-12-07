@@ -1,0 +1,12 @@
+{
+  "name": "opencode-askchat-usage",
+  "version": "0.1.0",
+  "description": "Dev tool: record OpenCode assistant-message usage (tokens/cost) to a JSONL snapshot file. Not part of the installed ask-chat bundle.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@opencode/plugin": "latest"
+  }
+}

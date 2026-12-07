@@ -97,6 +97,7 @@ Regras:
        "mode": "clean",
        "agent": "ask",
        "model": "opencode-go/hy4-flash",
+       "lang": "pt-BR",
        "link": true
      }
    }
@@ -108,6 +109,9 @@ Regras:
      `package.json`), nunca para `src/tui.ts`.
    - `model` é opcional; formato `provedor/modelo` ou
      `provedor/modelo#variante`. Sem `model`, a sessão usa o modelo padrão.
+   - `lang` é opcional (tag de idioma, ex.: `"pt-BR"`): injeta uma diretiva
+     sintética de 1 linha na abertura do chat, fixando o idioma das respostas.
+     Sem `lang`, o modelo segue o idioma da pergunta.
    - `mode`: `"clean"` cria sessão vazia; `"fork"` copia o histórico.
    - `link` (padrão `true`): injeta no chat limpo um resumo da sessão de
      origem (título, projeto, últimos assuntos) via mensagem sintética, sem

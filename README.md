@@ -60,13 +60,13 @@ curl -fsSL https://raw.githubusercontent.com/jorgeluisrezende/opencode-askchat/m
 From a clone:
 
 ```sh
-./install.sh --model opencode-go/hy4-flash --mode clean
+./install.sh --model opencode-go/hy4-flash --mode clean --lang pt-BR
 ```
 
 Flags: `--model provider/model[#variant]`, `--mode clean|fork`, `--agent ID`,
-`--no-bg`, `--dir PATH`, `--uninstall`. The installer is idempotent: it
-replaces only its own entry in `cli.json`, keeps existing files, and uses the
-checkout itself when run from a clone.
+`--lang TAG`, `--no-bg`, `--dir PATH`, `--uninstall`. The installer is
+idempotent: it replaces only its own entry in `cli.json`, keeps existing files,
+and uses the checkout itself when run from a clone.
 
 ### 3. Manual
 
@@ -101,6 +101,7 @@ file path is treated as a server-only plugin. Then copy
 | `mode`   | `"clean"` | What `/ask` does: `"clean"` (empty session) or `"fork"` (copy the current session's history). |
 | `agent`  | `"ask"`   | Agent ID used in the ask chat.                                      |
 | `model`  | unset     | Fixed model: `provider/model` or `provider/model#variant`. Unset uses the session default. |
+| `lang`   | unset     | Language tag (e.g. `"pt-BR"`). Injects a one-line synthetic directive on chat open fixing the reply language; unset follows the question's language. |
 | `link`   | `true`    | Inject a short origin summary (parent session, project, recent topics) into the new chat as a synthetic message — the model reads it, no model turn is spent. |
 | `prompt` | `true`    | Send the text typed after the command as the first question.       |
 | `debug`  | `false`   | Show a toast when the plugin loads (diagnostics).                   |
@@ -138,6 +139,9 @@ are natural. Close the tab to leave; your plan/build session is untouched.
 - In `clean` mode with `link` on, a synthetic message (`POST .../synthetic`,
   `resume: false`) tells the new chat which session/project it came from and
   what the recent topics were — context without a model turn.
+- When `options.lang` is set, the plugin also injects a one-line synthetic
+  directive fixing the reply language — again without a model turn, and it
+  works even if the user kept their own `ask` agent file.
 - With ai-memory installed, the SessionStart hook injects the project briefing.
 
 Nothing is sent to a model to dispatch the command; the work is entirely
@@ -151,10 +155,37 @@ client-side plus plain session API calls.
 - Free models on OpenCode's default provider train on request data. For
   questions, prefer a cheap paid model on your provider (e.g.
   `opencode-go/hy4-flash`) and set it with `options.model`.
-- The `ask` agent in the examples is read-only (no edits, no shell) and may use
-  the web. Adjust its permissions to taste.
+- The `ask` agent in the examples is read-only and lean: no edits, no shell,
+  no subagents, no skill loading, and `steps: 8` so long tangents get cut
+  short. It may use the web, and routes through project memory tools
+  (ai-memory or similar) only when they exist. Adjust its permissions to taste.
 - Forking copies the transcript, so it costs the same context as the original
   session. Prefer `clean` for general questions.
+
+## Dev tools (not part of the installed bundle)
+
+The `dev/` directory ships measurement tooling for developing this plugin. It
+is **never installed** by `install.sh`.
+
+- **Usage recorder** — `dev/usage-plugin/` is a server plugin that subscribes
+  to `message.updated` and appends one JSON line per completed assistant
+  message (`ts`, `agent`, `model`, `tokens_in/out/reasoning`, `cache`,
+  `cost`) to `${XDG_DATA_HOME:-~/.local/share}/opencode/usage/snapshots.jsonl`.
+  Load it locally via the `plugins` array in `opencode.json(c)` (server
+  plugins do not go in `cli.json`):
+
+  ```jsonc
+  { "plugins": [{ "package": "/absolute/path/to/opencode-askchat/dev/usage-plugin" }] }
+  ```
+
+- **Report** — `dev/usage_report.py` aggregates the snapshots by
+  day/agent/model (sums tokens and cost, prints a table). Run it directly or
+  via the `/usage` command (`dev/commands/usage.md`, copy it to
+  `~/.config/opencode/commands/` and adjust the script path). This is how you
+  validate "ask before vs after" or "ask vs plan" token usage.
+- **Tests** — `python3 -m unittest discover -s dev -p "test_*.py"` covers the
+  report script and the installer's `--lang` handling end-to-end (it runs
+  `install.sh` against a temporary `XDG_CONFIG_HOME`).
 
 ## License
 
@@ -220,13 +251,13 @@ curl -fsSL https://raw.githubusercontent.com/jorgeluisrezende/opencode-askchat/m
 De um clone:
 
 ```sh
-./install.sh --model opencode-go/hy4-flash --mode clean
+./install.sh --model opencode-go/hy4-flash --mode clean --lang pt-BR
 ```
 
 Flags: `--model provedor/modelo[#variante]`, `--mode clean|fork`, `--agent ID`,
-`--no-bg`, `--dir CAMINHO`, `--uninstall`. O instalador é idempotente: substitui
-só a própria entrada no `cli.json`, preserva arquivos existentes e usa o próprio
-checkout quando rodado de um clone.
+`--lang TAG`, `--no-bg`, `--dir CAMINHO`, `--uninstall`. O instalador é
+idempotente: substitui só a própria entrada no `cli.json`, preserva arquivos
+existentes e usa o próprio checkout quando rodado de um clone.
 
 ### 3. Manual
 
@@ -261,6 +292,7 @@ caminho de arquivo `.ts` cru é tratado como plugin só de servidor. Depois copi
 | `mode`   | `"clean"` | O que o `/ask` faz: `"clean"` (sessão vazia) ou `"fork"` (copia o histórico da sessão atual). |
 | `agent`  | `"ask"`   | ID do agente usado no chat.                                        |
 | `model`  | ausente   | Modelo fixo: `provedor/modelo` ou `provedor/modelo#variante`. Sem isso, usa o padrão da sessão. |
+| `lang`   | ausente   | Tag de idioma (ex.: `"pt-BR"`). Injeta uma diretiva sintética de 1 linha na abertura do chat, fixando o idioma das respostas; sem isso, o modelo segue o idioma da pergunta. |
 | `link`   | `true`    | Injeta no chat novo um resumo da origem (sessão pai, projeto, últimos assuntos) como mensagem sintética — o modelo lê, sem gastar turno. |
 | `prompt` | `true`    | Envia o texto digitado após o comando como primeira pergunta.      |
 | `debug`  | `false`   | Mostra um toast ao carregar o plugin (diagnóstico).                 |
@@ -300,6 +332,9 @@ intacta.
   (`POST .../synthetic`, `resume: false`) diz ao chat novo de qual
   sessão/projeto ele veio e quais foram os últimos assuntos — contexto sem
   gastar turno.
+- Com `options.lang` definido, o plugin também injeta uma diretiva sintética
+  de 1 linha fixando o idioma das respostas — igualmente sem gastar turno, e
+  funciona mesmo se o usuário tiver um agente `ask` próprio.
 - Com o ai-memory instalado, o hook SessionStart injeta o briefing do projeto.
 
 Nada é enviado a um modelo para despachar o comando; é tudo cliente + chamadas
@@ -313,10 +348,38 @@ de API de sessão.
 - Modelos grátis do provider padrão do OpenCode treinam nos seus dados. Para
   perguntas, prefira um modelo pago barato do seu provider (ex.:
   `opencode-go/hy4-flash`) e configure via `options.model`.
-- O agente `ask` dos exemplos é somente leitura (sem edição, sem shell) e pode
-  usar a web. Ajuste as permissões ao seu gosto.
+- O agente `ask` dos exemplos é somente leitura e enxuto: sem edição, sem
+  shell, sem subagentes, sem carregar skills, e `steps: 8` para cortar
+  tangentes longas. Pode usar a web e só roteia por ferramentas de memória
+  (ai-memory ou similar) quando elas existem. Ajuste as permissões ao seu
+  gosto.
 - Fork copia o transcript, então custa o mesmo contexto da sessão original.
   Prefira `clean` para perguntas gerais.
+
+## Dev tools (fora do bundle instalado)
+
+O diretório `dev/` traz ferramentas de medição para desenvolver o plugin. O
+`install.sh` **nunca** instala nada dele.
+
+- **Gravador de uso** — `dev/usage-plugin/` é um plugin server que escuta
+  `message.updated` e grava uma linha JSON por mensagem de assistente
+  completada (`ts`, `agent`, `model`, `tokens_in/out/reasoning`, `cache`,
+  `cost`) em `${XDG_DATA_HOME:-~/.local/share}/opencode/usage/snapshots.jsonl`.
+  Carregue localmente pelo array `plugins` do `opencode.json(c)` (plugins
+  server não vão no `cli.json`):
+
+  ```jsonc
+  { "plugins": [{ "package": "/caminho/absoluto/opencode-askchat/dev/usage-plugin" }] }
+  ```
+
+- **Relatório** — `dev/usage_report.py` agrega os snapshots por
+  dia/agente/modelo (soma tokens e custo, imprime tabela). Rode direto ou
+  pelo comando `/usage` (`dev/commands/usage.md`, copie para
+  `~/.config/opencode/commands/` e ajuste o caminho do script). É assim que
+  você valida "ask antes vs depois" ou "ask vs plan" em tokens.
+- **Testes** — `python3 -m unittest discover -s dev -p "test_*.py"` cobre o
+  script de relatório e o `--lang` do instalador de ponta a ponta (roda o
+  `install.sh` contra um `XDG_CONFIG_HOME` temporário).
 
 ## Licença
 

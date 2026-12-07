@@ -20,6 +20,9 @@ type AskOptions = {
   prompt?: boolean
   /** Modelo do chat: "provider/model" ou "provider/model#variant". */
   model?: string
+  /** Tag de idioma (ex.: "pt-BR"). Se definida, injeta uma diretiva sintética
+   *  de 1 linha na abertura do chat, sem gastar turno de modelo. */
+  lang?: string
   /** Injeta no chat novo um resumo vinculado à sessão/projeto de origem (padrão: true). */
   link?: boolean
   /** Se true, mostra um toast ao carregar (diagnóstico). */
@@ -49,6 +52,7 @@ export default Plugin.define({
     const options = (context.options ?? {}) as AskOptions
     const defaultMode: AskMode = options.mode === "fork" ? "fork" : "clean"
     const agent = typeof options.agent === "string" && options.agent.trim() ? options.agent.trim() : "ask"
+    const lang = typeof options.lang === "string" ? options.lang.trim() : ""
     const autoPrompt = options.prompt !== false
     const toast = (message: string, variant: "success" | "warning" | "error" = "success") =>
       context.ui.toast.show({ title: "ask-chat", message, variant })
@@ -196,6 +200,21 @@ export default Plugin.define({
       if (!sessionID) {
         toast("O servidor não devolveu o id da sessão.", "error")
         return
+      }
+
+      // Diretiva de idioma (options.lang, configurável no install com --lang):
+      // mensagem sintética de 1 linha, lida como entrada sem disparar turno.
+      if (lang) {
+        try {
+          await context.client.session.synthetic({
+            sessionID,
+            text: `[Language] Always write every reply in ${lang}.`,
+            description: "Idioma",
+            resume: false,
+          })
+        } catch {
+          // A diretiva é opcional; não bloqueia a abertura do chat.
+        }
       }
 
       try {

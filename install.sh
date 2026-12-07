@@ -3,7 +3,8 @@
 #
 # Uso:
 #   ./install.sh [--model provedor/modelo[#variante]] [--mode clean|fork]
-#                [--agent ID] [--no-bg] [--dir CAMINHO] [--uninstall]
+#                [--agent ID] [--lang TAG] [--no-bg] [--dir CAMINHO]
+#                [--uninstall]
 #
 # Rodando do repositório, usa o próprio checkout como plugin.
 # Rodando via curl | bash, clona para ~/.config/opencode/plugins/opencode-askchat.
@@ -15,6 +16,7 @@ NAME="opencode-askchat"
 MODEL=""
 MODE="clean"
 AGENT="ask"
+LANG_TAG=""
 WITH_BG=1
 UNINSTALL=0
 DIR_OVERRIDE=""
@@ -26,6 +28,9 @@ opencodeaskchat installer
   --model provedor/modelo[#variante]  Modelo fixo do chat (ex.: opencode-go/hy4-flash)
   --mode clean|fork                   O que /ask faz (padrão: clean)
   --agent ID                          Agente do chat (padrão: ask)
+  --lang TAG                          Idioma fixo das respostas do chat (ex.: pt-BR).
+                                      Vira options.lang; o plugin injeta a diretiva
+                                      na abertura do chat. Sem a flag, nada é injetado.
   --no-bg                             Não instalar o comando /ask-bg
   --dir CAMINHO                       Diretório do plugin (padrão: o próprio repo ou
                                       ~/.config/opencode/plugins/opencode-askchat)
@@ -42,6 +47,8 @@ while [ $# -gt 0 ]; do
     --mode=*)     MODE="${1#*=}"; shift ;;
     --agent)      AGENT="${2:?falta o valor de --agent}"; shift 2 ;;
     --agent=*)    AGENT="${1#*=}"; shift ;;
+    --lang)       LANG_TAG="${2:?falta o valor de --lang}"; shift 2 ;;
+    --lang=*)     LANG_TAG="${1#*=}"; shift ;;
     --dir)        DIR_OVERRIDE="${2:?falta o valor de --dir}"; shift 2 ;;
     --dir=*)      DIR_OVERRIDE="${1#*=}"; shift ;;
     --no-bg)      WITH_BG=0; shift ;;
@@ -54,6 +61,11 @@ done
 case "$MODE" in clean|fork) ;; *) echo "--mode deve ser 'clean' ou 'fork'" >&2; exit 1 ;; esac
 if [ -n "$MODEL" ] && ! printf '%s' "$MODEL" | grep -q '/'; then
   echo "--model deve ser no formato provedor/modelo[#variante]" >&2
+  exit 1
+fi
+LANG_TAG="$(printf '%s' "$LANG_TAG" | tr -d '[:space:]')"
+if [ -n "$LANG_TAG" ] && ! printf '%s' "$LANG_TAG" | grep -qE '^[[:alnum:]]+(-[[:alnum:]]+)*$'; then
+  echo "--lang deve ser uma tag de idioma (ex.: pt-BR, en)" >&2
   exit 1
 fi
 
@@ -70,10 +82,10 @@ fi
 merge_cli_json() {
   local action="$1"
   if command -v python3 >/dev/null 2>&1; then
-    python3 - "$CLI_JSON" "$PLUGIN_DIR" "$MODE" "$AGENT" "$MODEL" "$action" <<'PY'
+    python3 - "$CLI_JSON" "$PLUGIN_DIR" "$MODE" "$AGENT" "$MODEL" "$LANG_TAG" "$action" <<'PY'
 import json, os, sys
 
-path, pkg, mode, agent, model, action = sys.argv[1:7]
+path, pkg, mode, agent, model, lang, action = sys.argv[1:8]
 
 data = {}
 if os.path.exists(path):
@@ -111,6 +123,8 @@ if action == "install":
     options = {"mode": mode, "agent": agent}
     if model:
         options["model"] = model
+    if lang:
+        options["lang"] = lang
     kept.append({"package": pkg, "options": options})
 
 data["plugins"] = kept
@@ -122,9 +136,9 @@ os.replace(tmp, path)
 print("• cli.json %s: %s" % ("atualizado" if action == "install" else "limpo", path))
 PY
   elif command -v node >/dev/null 2>&1; then
-    node - "$CLI_JSON" "$PLUGIN_DIR" "$MODE" "$AGENT" "$MODEL" "$action" <<'JS'
+    node - "$CLI_JSON" "$PLUGIN_DIR" "$MODE" "$AGENT" "$MODEL" "$LANG_TAG" "$action" <<'JS'
 const fs = require("fs"), path = require("path")
-const [file, pkg, mode, agent, model, action] = process.argv.slice(2)
+const [file, pkg, mode, agent, model, lang, action] = process.argv.slice(2)
 let data = {}
 if (fs.existsSync(file)) {
   try { data = JSON.parse(fs.readFileSync(file, "utf8")) } catch (e) { console.error("! cli.json inválido, não vou tocá-lo: " + e.message); process.exit(2) }
@@ -142,6 +156,7 @@ const kept = plugins.filter((item) => {
 if (action === "install") {
   const options = { mode, agent }
   if (model) options.model = model
+  if (lang) options.lang = lang
   kept.push({ package: pkg, options })
 }
 data.plugins = kept
@@ -152,6 +167,7 @@ JS
     echo "! preciso de python3 ou node para editar o cli.json." >&2
     echo "  Adicione manualmente em $CLI_JSON:" >&2
     echo '  "plugins": [{ "package": "'"$PLUGIN_DIR"'", "options": { "mode": "'"$MODE"'", "agent": "'"$AGENT"'" } }]' >&2
+    [ -n "$LANG_TAG" ] && echo '  (adicione "lang": "'"$LANG_TAG"'" às options)' >&2
     exit 1
   fi
 }
@@ -217,4 +233,6 @@ echo "✔ Pronto. Reinicie o OpenCode (TUI) e teste:"
 echo "   /ask            → chat limpo"
 echo "   /ask-fork       → fork da sessão atual"
 echo "   /ask-bg pergunta → pergunta relâmpago em background"
-[ -n "$MODEL" ] && echo "   modelo fixo: $MODEL"
+if [ -n "$MODEL" ]; then echo "   modelo fixo: $MODEL"; fi
+if [ -n "$LANG_TAG" ]; then echo "   idioma fixo das respostas: $LANG_TAG"; fi
+exit 0
