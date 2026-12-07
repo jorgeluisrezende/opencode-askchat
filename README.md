@@ -164,13 +164,15 @@ client-side plus plain session API calls.
 
 ## Dev tools (not part of the installed bundle)
 
-The `dev/` directory ships measurement tooling for developing this plugin. It
-is **never installed** by `install.sh`.
+The `dev/` directory ships measurement tooling for developing this plugin.
+`install.sh` never **loads** it — the files ship in the clone, but nothing
+references them.
 
 - **Usage recorder** — `dev/usage-plugin/` is a server plugin that subscribes
   to `message.updated` and appends one JSON line per completed assistant
-  message (`ts`, `agent`, `model`, `tokens_in/out/reasoning`, `cache`,
-  `cost`) to `${XDG_DATA_HOME:-~/.local/share}/opencode/usage/snapshots.jsonl`.
+  message (`ts`, `messageID`, `sessionID`, `agent`, `model`,
+  `tokens_in/out/reasoning`, `cache_read/write`, `cost`) to
+  `${XDG_DATA_HOME:-~/.local/share}/opencode/usage/snapshots.jsonl`.
   Load it locally via the `plugins` array in `opencode.json(c)` (server
   plugins do not go in `cli.json`):
 
@@ -359,12 +361,14 @@ de API de sessão.
 ## Dev tools (fora do bundle instalado)
 
 O diretório `dev/` traz ferramentas de medição para desenvolver o plugin. O
-`install.sh` **nunca** instala nada dele.
+`install.sh` nunca **carrega** nada dele — os arquivos existem no clone, mas
+nada os referencia.
 
 - **Gravador de uso** — `dev/usage-plugin/` é um plugin server que escuta
   `message.updated` e grava uma linha JSON por mensagem de assistente
-  completada (`ts`, `agent`, `model`, `tokens_in/out/reasoning`, `cache`,
-  `cost`) em `${XDG_DATA_HOME:-~/.local/share}/opencode/usage/snapshots.jsonl`.
+  completada (`ts`, `messageID`, `sessionID`, `agent`, `model`,
+  `tokens_in/out/reasoning`, `cache_read/write`, `cost`) em
+  `${XDG_DATA_HOME:-~/.local/share}/opencode/usage/snapshots.jsonl`.
   Carregue localmente pelo array `plugins` do `opencode.json(c)` (plugins
   server não vão no `cli.json`):
 
