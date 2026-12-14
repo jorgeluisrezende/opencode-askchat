@@ -106,6 +106,11 @@ package in `context-plugin/`. Server plugins go in the `plugins` array of
 
 `install.sh` adds this entry automatically; `--no-context` skips it.
 
+The context plugin takes its own options: `agent` (which agent it applies to,
+default `"ask"`), `tools` (tool schemas dropped from the request), `prune`
+(tool outputs pruned, default `["shell"]`) and `keepChars` (how much of the
+current turn's output is kept, default `4000`).
+
 **Restart the TUI** after adding or upgrading a TUI plugin.
 
 ### Options
@@ -320,6 +325,11 @@ array `plugins` do `opencode.json(c)`, não no `cli.json`:
 ```
 
 O `install.sh` adiciona essa entrada sozinho; `--no-context` pula.
+
+O plugin de contexto aceita opções próprias: `agent` (a qual agente se aplica,
+padrão `"ask"`), `tools` (schemas de ferramentas removidos do request), `prune`
+(saídas podadas, padrão `["shell"]`) e `keepChars` (quanto da saída do turno
+atual é mantido, padrão `4000`).
 
 **Reinicie o TUI** depois de adicionar ou atualizar o plugin.
 

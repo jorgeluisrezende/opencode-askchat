@@ -134,6 +134,11 @@ Regras:
    }
    ```
 
+   Opções do plugin de contexto (todas opcionais): `agent` (agente alvo, padrão
+   `"ask"`), `tools` (schemas removidos do request), `prune` (saídas podadas,
+   padrão `["shell"]`) e `keepChars` (tamanho mantido da saída do turno atual,
+   padrão `4000`).
+
    Opcional: para a busca web funcionar sem perguntar provider, fixe um:
 
    ```json
