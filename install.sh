@@ -3,8 +3,8 @@
 #
 # Uso:
 #   ./install.sh [--model provedor/modelo[#variante]] [--mode clean|fork]
-#                [--agent ID] [--lang TAG] [--no-bg] [--dir CAMINHO]
-#                [--uninstall]
+#                [--agent ID] [--lang TAG] [--no-bg] [--no-context]
+#                [--dir CAMINHO] [--uninstall]
 #
 # Rodando do repositório, usa o próprio checkout como plugin.
 # Rodando via curl | bash, clona para ~/.config/opencode/plugins/opencode-askchat.
@@ -18,6 +18,7 @@ MODE="clean"
 AGENT="ask"
 LANG_TAG=""
 WITH_BG=1
+WITH_CONTEXT=1
 UNINSTALL=0
 DIR_OVERRIDE=""
 
@@ -32,6 +33,8 @@ opencodeaskchat installer
                                       Vira options.lang; o plugin injeta a diretiva
                                       na abertura do chat. Sem a flag, nada é injetado.
   --no-bg                             Não instalar o comando /ask-bg
+  --no-context                        Não instalar o plugin de contexto (poda
+                                      de tokens) no opencode.jsonc
   --dir CAMINHO                       Diretório do plugin (padrão: o próprio repo ou
                                       ~/.config/opencode/plugins/opencode-askchat)
   --uninstall                         Remove a entrada do cli.json e o clone do plugin
@@ -52,6 +55,7 @@ while [ $# -gt 0 ]; do
     --dir)        DIR_OVERRIDE="${2:?falta o valor de --dir}"; shift 2 ;;
     --dir=*)      DIR_OVERRIDE="${1#*=}"; shift ;;
     --no-bg)      WITH_BG=0; shift ;;
+    --no-context) WITH_CONTEXT=0; shift ;;
     --uninstall)  UNINSTALL=1; shift ;;
     -h|--help)    usage; exit 0 ;;
     *)            echo "Opção desconhecida: $1" >&2; usage >&2; exit 1 ;;
@@ -71,6 +75,10 @@ fi
 
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
 CLI_JSON="$CONFIG_DIR/cli.json"
+OPENCODE_JSON="$CONFIG_DIR/opencode.jsonc"
+if [ ! -f "$OPENCODE_JSON" ] && [ -f "$CONFIG_DIR/opencode.json" ]; then
+  OPENCODE_JSON="$CONFIG_DIR/opencode.json"
+fi
 mkdir -p "$CONFIG_DIR"
 
 if command -v opencode >/dev/null 2>&1; then
@@ -172,9 +180,99 @@ JS
   fi
 }
 
+# O plugin de contexto é um plugin de SERVIDOR: entra no opencode.json(c), não no
+# cli.json. O merge é idempotente e preserva o resto do arquivo; se o arquivo
+# tiver comentários (JSONC), um backup .bak é gravado antes de reescrever.
+merge_opencode_json() {
+  local action="$1" pkg="$2"
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "! python3 não encontrado: adicione à mão em $OPENCODE_JSON:" >&2
+    echo '  "plugins": [{ "package": "'"$pkg"'", "options": { "agent": "'"$AGENT"'" } }]' >&2
+    return 0
+  fi
+  python3 - "$OPENCODE_JSON" "$pkg" "$AGENT" "$action" <<'PY'
+import json, os, re, shutil, sys
+
+path, pkg, agent, action = sys.argv[1:5]
+text = ""
+if os.path.exists(path):
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+
+def strip_jsonc(src):
+    out, i, n, in_str = [], 0, len(src), False
+    while i < n:
+        ch = src[i]
+        if in_str:
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(src[i + 1]); i += 2; continue
+            if ch == '"':
+                in_str = False
+            i += 1; continue
+        if ch == '"':
+            in_str = True; out.append(ch); i += 1; continue
+        if ch == "/" and i + 1 < n and src[i + 1] == "/":
+            while i < n and src[i] != "\n": i += 1
+            continue
+        if ch == "/" and i + 1 < n and src[i + 1] == "*":
+            i += 2
+            while i + 1 < n and not (src[i] == "*" and src[i + 1] == "/"): i += 1
+            i += 2; continue
+        out.append(ch); i += 1
+    return "".join(out)
+
+no_comments = strip_jsonc(text)
+cleaned = re.sub(r",(\s*[}\]])", r"\1", no_comments)
+
+data = {}
+if cleaned.strip():
+    try:
+        data = json.loads(cleaned)
+    except Exception as exc:
+        print("! %s inválido, não vou tocá-lo: %s" % (path, exc), file=sys.stderr)
+        sys.exit(2)
+
+plugins = data.get("plugins")
+if not isinstance(plugins, list):
+    plugins = []
+
+def target_of(item):
+    return item.get("package") if isinstance(item, dict) else item
+
+def is_ours(item):
+    target = target_of(item)
+    if not isinstance(target, str):
+        return False
+    if os.path.abspath(os.path.expanduser(target.rstrip("/"))) == os.path.abspath(os.path.expanduser(pkg.rstrip("/"))):
+        return True
+    return os.path.basename(target.rstrip("/")) in ("opencode-askchat", "opencodeaskchat")
+
+kept = [item for item in plugins if not is_ours(item)]
+if action == "install":
+    kept.append({"package": pkg, "options": {"agent": agent}})
+
+if kept == plugins:
+    print("• opencode.json sem mudanças: %s" % path)
+    sys.exit(0)
+
+data["plugins"] = kept
+if text and no_comments != text:
+    shutil.copy2(path, path + ".bak")
+    print("• backup do original comentado: %s.bak" % path)
+tmp = path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as fh:
+    json.dump(data, fh, indent=2, ensure_ascii=False)
+    fh.write("\n")
+os.replace(tmp, path)
+print("• opencode.json %s: %s" % ("atualizado" if action == "install" else "limpo", path))
+PY
+}
+
 if [ "$UNINSTALL" = "1" ]; then
   PLUGIN_DIR="${DIR_OVERRIDE:-$CONFIG_DIR/plugins/$NAME}"
   merge_cli_json uninstall
+  merge_opencode_json uninstall "$PLUGIN_DIR/context-plugin"
   case "$PLUGIN_DIR" in
     "$CONFIG_DIR"/plugins/*) rm -rf "$PLUGIN_DIR"; echo "• removido $PLUGIN_DIR" ;;
     *) echo "• mantendo $PLUGIN_DIR (fora de $CONFIG_DIR/plugins)" ;;
@@ -227,6 +325,9 @@ if [ "$WITH_BG" = "1" ]; then
 fi
 
 merge_cli_json install
+if [ "$WITH_CONTEXT" = "1" ]; then
+  merge_opencode_json install "$PLUGIN_DIR/context-plugin"
+fi
 
 echo
 echo "✔ Pronto. Reinicie o OpenCode (TUI) e teste:"
@@ -235,4 +336,5 @@ echo "   /ask-fork       → fork da sessão atual"
 echo "   /ask-bg pergunta → pergunta relâmpago em background"
 if [ -n "$MODEL" ]; then echo "   modelo fixo: $MODEL"; fi
 if [ -n "$LANG_TAG" ]; then echo "   idioma fixo das respostas: $LANG_TAG"; fi
+if [ "$WITH_CONTEXT" = "1" ]; then echo "   poda de tokens (contexto): ativa no opencode.json"; fi
 exit 0

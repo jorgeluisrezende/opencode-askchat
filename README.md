@@ -64,9 +64,10 @@ From a clone:
 ```
 
 Flags: `--model provider/model[#variant]`, `--mode clean|fork`, `--agent ID`,
-`--lang TAG`, `--no-bg`, `--dir PATH`, `--uninstall`. The installer is
-idempotent: it replaces only its own entry in `cli.json`, keeps existing files,
-and uses the checkout itself when run from a clone.
+`--lang TAG`, `--no-bg`, `--no-context`, `--dir PATH`, `--uninstall`. The
+installer is idempotent: it replaces only its own entry in `cli.json` (and in
+`opencode.json(c)` for the context plugin), keeps existing files, and uses the
+checkout itself when run from a clone.
 
 ### 3. Manual
 
@@ -91,6 +92,19 @@ exposes TUI features through a package's `exports` (`"./tui"`), and a bare `.ts`
 file path is treated as a server-only plugin. Then copy
 `examples/agents/ask.md` to `~/.config/opencode/agents/` (and optionally
 `examples/commands/ask-bg.md` to `~/.config/opencode/commands/`).
+
+The token-trimming context hook is a **server** plugin, shipped as a companion
+package in `context-plugin/`. Server plugins go in the `plugins` array of
+`opencode.json(c)` instead:
+
+```jsonc
+// ~/.config/opencode/opencode.jsonc
+{
+  "plugins": [{ "package": "/absolute/path/to/opencode-askchat/context-plugin", "options": { "agent": "ask" } }]
+}
+```
+
+`install.sh` adds this entry automatically; `--no-context` skips it.
 
 **Restart the TUI** after adding or upgrading a TUI plugin.
 
@@ -143,6 +157,10 @@ are natural. Close the tab to leave; your plan/build session is untouched.
   directive fixing the reply language — again without a model turn, and it
   works even if the user kept their own `ask` agent file.
 - With ai-memory installed, the SessionStart hook injects the project briefing.
+- With the server-side context plugin loaded (`opencode.jsonc`), ask requests
+  are trimmed before dispatch: tool schemas the ask agent never uses are
+  dropped, and old shell outputs are replaced by a one-line placeholder (the
+  current turn's output is kept, clipped). Stored history is never modified.
 
 Nothing is sent to a model to dispatch the command; the work is entirely
 client-side plus plain session API calls.
@@ -155,10 +173,13 @@ client-side plus plain session API calls.
 - Free models on OpenCode's default provider train on request data. For
   questions, prefer a cheap paid model on your provider (e.g.
   `opencode-go/hy4-flash`) and set it with `options.model`.
-- The `ask` agent in the examples is read-only and lean: no edits, no shell,
-  no subagents, no skill loading, and `steps: 8` so long tangents get cut
-  short. It may use the web, and routes through project memory tools
-  (ai-memory or similar) only when they exist. Adjust its permissions to taste.
+- The `ask` agent in the examples is lean: no edits, no subagents, no skill
+  loading, and `steps: 8` so long tangents get cut short. Shell is
+  inspection-only: safe read-only commands run directly, anything else asks,
+  and destructive commands are denied. It may use the web (search needs a
+  provider; TinyFish works without a key), and routes through project memory
+  tools (ai-memory or similar) only when they exist. Adjust its permissions to
+  taste.
 - Forking copies the transcript, so it costs the same context as the original
   session. Prefer `clean` for general questions.
 
@@ -186,8 +207,9 @@ references them.
   `~/.config/opencode/commands/` and adjust the script path). This is how you
   validate "ask before vs after" or "ask vs plan" token usage.
 - **Tests** — `python3 -m unittest discover -s dev -p "test_*.py"` covers the
-  report script and the installer's `--lang` handling end-to-end (it runs
-  `install.sh` against a temporary `XDG_CONFIG_HOME`).
+  report script, the installer's `--lang` handling and its context-plugin merge
+  into `opencode.json(c)` end-to-end (it runs `install.sh` against a temporary
+  `XDG_CONFIG_HOME`).
 
 ## License
 
@@ -257,9 +279,10 @@ De um clone:
 ```
 
 Flags: `--model provedor/modelo[#variante]`, `--mode clean|fork`, `--agent ID`,
-`--lang TAG`, `--no-bg`, `--dir CAMINHO`, `--uninstall`. O instalador é
-idempotente: substitui só a própria entrada no `cli.json`, preserva arquivos
-existentes e usa o próprio checkout quando rodado de um clone.
+`--lang TAG`, `--no-bg`, `--no-context`, `--dir CAMINHO`, `--uninstall`. O
+instalador é idempotente: substitui só a própria entrada no `cli.json` (e no
+`opencode.json(c)` para o plugin de contexto), preserva arquivos existentes e
+usa o próprio checkout quando rodado de um clone.
 
 ### 3. Manual
 
@@ -284,6 +307,19 @@ OpenCode só expõe recursos de TUI pelos `exports` do pacote (`"./tui"`), e um
 caminho de arquivo `.ts` cru é tratado como plugin só de servidor. Depois copie
 `examples/agents/ask.md` para `~/.config/opencode/agents/` (e, se quiser,
 `examples/commands/ask-bg.md` para `~/.config/opencode/commands/`).
+
+O hook de contexto que poda tokens é um plugin de **servidor**, distribuído
+como pacote companheiro em `context-plugin/`. Plugins de servidor entram no
+array `plugins` do `opencode.json(c)`, não no `cli.json`:
+
+```jsonc
+// ~/.config/opencode/opencode.jsonc
+{
+  "plugins": [{ "package": "/caminho/absoluto/para/opencode-askchat/context-plugin", "options": { "agent": "ask" } }]
+}
+```
+
+O `install.sh` adiciona essa entrada sozinho; `--no-context` pula.
 
 **Reinicie o TUI** depois de adicionar ou atualizar o plugin.
 
@@ -338,6 +374,10 @@ intacta.
   de 1 linha fixando o idioma das respostas — igualmente sem gastar turno, e
   funciona mesmo se o usuário tiver um agente `ask` próprio.
 - Com o ai-memory instalado, o hook SessionStart injeta o briefing do projeto.
+- Com o plugin de contexto (servidor) carregado pelo `opencode.jsonc`, os
+  requests do ask são podados antes do envio: schemas de ferramentas que o ask
+  nunca usa são removidos, e saídas antigas de shell viram um placeholder de 1
+  linha (a do turno atual fica, truncada). O histórico gravado não é alterado.
 
 Nada é enviado a um modelo para despachar o comando; é tudo cliente + chamadas
 de API de sessão.
@@ -350,9 +390,11 @@ de API de sessão.
 - Modelos grátis do provider padrão do OpenCode treinam nos seus dados. Para
   perguntas, prefira um modelo pago barato do seu provider (ex.:
   `opencode-go/hy4-flash`) e configure via `options.model`.
-- O agente `ask` dos exemplos é somente leitura e enxuto: sem edição, sem
-  shell, sem subagentes, sem carregar skills, e `steps: 8` para cortar
-  tangentes longas. Pode usar a web e só roteia por ferramentas de memória
+- O agente `ask` dos exemplos é enxuto: sem edição, sem subagentes, sem
+  carregar skills, e `steps: 8` para cortar tangentes longas. O shell é só de
+  inspeção: comandos de leitura seguros rodam direto, o resto pede aprovação e
+  destrutivos são negados. Pode usar a web (busca precisa de um provider;
+  TinyFish funciona sem chave) e só roteia por ferramentas de memória
   (ai-memory ou similar) quando elas existem. Ajuste as permissões ao seu
   gosto.
 - Fork copia o transcript, então custa o mesmo contexto da sessão original.
@@ -382,8 +424,9 @@ nada os referencia.
   `~/.config/opencode/commands/` e ajuste o caminho do script). É assim que
   você valida "ask antes vs depois" ou "ask vs plan" em tokens.
 - **Testes** — `python3 -m unittest discover -s dev -p "test_*.py"` cobre o
-  script de relatório e o `--lang` do instalador de ponta a ponta (roda o
-  `install.sh` contra um `XDG_CONFIG_HOME` temporário).
+  script de relatório, o `--lang` do instalador e o merge do plugin de contexto
+  no `opencode.json(c)` de ponta a ponta (roda o `install.sh` contra um
+  `XDG_CONFIG_HOME` temporário).
 
 ## Licença
 

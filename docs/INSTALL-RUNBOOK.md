@@ -68,8 +68,10 @@ Regras:
    fi
    ```
 
-   O agente é somente leitura (sem edição, sem shell) e pode usar web. Se o
-   usuário quiser outro agente, use `options.agent` no passo 5.
+   O agente é enxuto: sem edição, sem subagentes, sem skills; o shell é só de
+   inspeção (comandos de leitura rodam direto, o resto pede aprovação,
+   destrutivos são negados) e ele pode usar web. Se o usuário quiser outro
+   agente, use `options.agent` no passo 5.
 
 4. **Instale o comando `/ask-bg` (opcional)**
 
@@ -119,9 +121,32 @@ Regras:
 
    Valide que o JSON continua parseável (ex.: `python3 -m json.tool`).
 
+   5b. **Registre o plugin de contexto no `opencode.json(c)`**
+
+   O hook que poda tokens é um plugin de **servidor**: vai no array `plugins`
+   do `opencode.json(c)` (se o arquivo tiver comentários JSONC, faça backup
+   antes; preserve todas as outras chaves). O mesmo diretório de pacote serve.
+
+   ```json
+   {
+     "package": "<PLUGIN_DIR>/context-plugin (absoluto)",
+     "options": { "agent": "ask" }
+   }
+   ```
+
+   Opcional: para a busca web funcionar sem perguntar provider, fixe um:
+
+   ```json
+   { "websearch": { "provider": "tinyfish" } }
+   ```
+
+   TinyFish não exige chave; Exa/Tavily/Firecrawl/Parallel funcionam se o
+   usuário conectar uma chave via `/connect`. Pule este passo com
+   `--no-context` no instalador shell.
+
 6. **Finalize**
 
-   - Mostre o diff/resumo do `cli.json`.
+   - Mostre o diff/resumo do `cli.json` (e do `opencode.json(c)`, se alterado).
    - Peça ao usuário para **reiniciar o TUI** (plugins TUI só carregam no
      start).
    - Verificação: `/ask` deve abrir uma aba "Chat ask"; `/ask-fork` deve
@@ -131,6 +156,7 @@ Regras:
 
 ### Rollback
 
-- Reverter: remova a entrada do `cli.json` e apague `$PLUGIN_DIR`.
+- Reverter: remova as entradas do `cli.json` e do `opencode.json(c)` e apague
+  `$PLUGIN_DIR`.
 - Instalador automático alternativo: `install.sh` (mesmo resultado) ou
   `install.sh --uninstall`.
