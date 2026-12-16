@@ -180,11 +180,12 @@ client-side plus plain session API calls.
   `opencode-go/hy4-flash`) and set it with `options.model`.
 - The `ask` agent in the examples is lean: no edits, no subagents, no skill
   loading, and `steps: 8` so long tangents get cut short. Shell is
-  inspection-only: safe read-only commands run directly, anything else asks,
-  and destructive commands are denied. It may use the web (search needs a
-  provider; TinyFish works without a key), and routes through project memory
-  tools (ai-memory or similar) only when they exist. Adjust its permissions to
-  taste.
+  inspection-only: a short allowlist of read-only commands runs directly and
+  anything else is denied (it never asks for permission). MCP tools are locked
+  behind approval by default, except ai-memory; MCP mutations are denied. It
+  may use the web (search needs a provider; TinyFish works without a key), and
+  routes through project memory tools (ai-memory or similar) only when they
+  exist. Adjust its permissions to taste.
 - Forking copies the transcript, so it costs the same context as the original
   session. Prefer `clean` for general questions.
 
@@ -402,11 +403,12 @@ de API de sessão.
   `opencode-go/hy4-flash`) e configure via `options.model`.
 - O agente `ask` dos exemplos é enxuto: sem edição, sem subagentes, sem
   carregar skills, e `steps: 8` para cortar tangentes longas. O shell é só de
-  inspeção: comandos de leitura seguros rodam direto, o resto pede aprovação e
-  destrutivos são negados. Pode usar a web (busca precisa de um provider;
-  TinyFish funciona sem chave) e só roteia por ferramentas de memória
-  (ai-memory ou similar) quando elas existem. Ajuste as permissões ao seu
-  gosto.
+  inspeção: uma allowlist curta de comandos de leitura roda direto e o resto é
+  negado (nunca pede permissão). Ferramentas MCP ficam travadas atrás de
+  aprovação por padrão, exceto ai-memory; mutações via MCP são negadas. Pode
+  usar a web (busca precisa de um provider; TinyFish funciona sem chave) e só
+  roteia por ferramentas de memória (ai-memory ou similar) quando elas existem.
+  Ajuste as permissões ao seu gosto.
 - Fork copia o transcript, então custa o mesmo contexto da sessão original.
   Prefira `clean` para perguntas gerais.
 

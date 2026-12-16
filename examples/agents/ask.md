@@ -18,12 +18,12 @@ permissions:
   - action: websearch
     resource: "*"
     effect: allow
-  # Shell: inspeção liberada, desconhecido pede aprovação, destrutivo bloqueado.
-  # Regras são ordenadas e a última que casa vence: base → allowlist →
-  # redirecionamentos → deny.
+  # Shell: bloqueado por padrão; só a allowlist de leitura auditada roda.
+  # Nunca pede aprovação. Regras são ordenadas e a última que casa vence:
+  # base → allowlist → redirecionamentos → deny.
   - action: shell
     resource: "*"
-    effect: ask
+    effect: deny
   - action: shell
     resource: "ls *"
     effect: allow
@@ -38,9 +38,6 @@ permissions:
     effect: allow
   - action: shell
     resource: "type *"
-    effect: allow
-  - action: shell
-    resource: "tree *"
     effect: allow
   - action: shell
     resource: "stat *"
@@ -76,46 +73,10 @@ permissions:
     resource: "whoami *"
     effect: allow
   - action: shell
-    resource: "rg *"
-    effect: allow
-  - action: shell
     resource: "grep *"
     effect: allow
   - action: shell
     resource: "jq *"
-    effect: allow
-  - action: shell
-    resource: "find *"
-    effect: allow
-  - action: shell
-    resource: "git status *"
-    effect: allow
-  - action: shell
-    resource: "git log *"
-    effect: allow
-  - action: shell
-    resource: "git diff *"
-    effect: allow
-  - action: shell
-    resource: "git show *"
-    effect: allow
-  - action: shell
-    resource: "git blame *"
-    effect: allow
-  - action: shell
-    resource: "git remote *"
-    effect: allow
-  - action: shell
-    resource: "git branch *"
-    effect: allow
-  - action: shell
-    resource: "git grep *"
-    effect: allow
-  - action: shell
-    resource: "git ls-files *"
-    effect: allow
-  - action: shell
-    resource: "git stash list *"
     effect: allow
   - action: shell
     resource: "opencode --version *"
@@ -132,19 +93,23 @@ permissions:
   - action: shell
     resource: "git --version *"
     effect: allow
-  # Redirecionar saída grava arquivo, mesmo em comando liberado.
+  # Redirecionar saída grava arquivo, mesmo em comando liberado: bloqueio duro.
   - action: shell
     resource: "* > *"
-    effect: ask
+    effect: deny
   - action: shell
     resource: "* >> *"
-    effect: ask
+    effect: deny
   - action: shell
     resource: "*>*"
-    effect: ask
+    effect: deny
   - action: shell
     resource: "*>>*"
-    effect: ask
+    effect: deny
+  # Process substitution também pode executar comandos dentro de um liberado.
+  - action: shell
+    resource: "*<(*"
+    effect: deny
   # Destrutivos: bloqueio duro, mesmo com aprovação manual.
   - action: shell
     resource: "rm *"
@@ -281,6 +246,162 @@ permissions:
   - action: shell
     resource: "yarn publish *"
     effect: deny
+
+  # MCP: travado por padrão (ação = "<servidor>_<ferramenta>"): toda chamada
+  # pede aprovação do usuário. Mutações são deny logo abaixo, mesmo com
+  # aprovação. ai-memory é a memória do agente e fica liberada.
+  - action: "*_*"
+    resource: "*"
+    effect: ask
+  - action: external_directory
+    resource: "*"
+    effect: allow
+  - action: "ai-memory_*"
+    resource: "*"
+    effect: allow
+  # ai-memory: nunca escrever nem alterar estado, mesmo com aprovação.
+  - action: "ai-memory_memory_write*"
+    resource: "*"
+    effect: deny
+  - action: "ai-memory_memory_patch_page"
+    resource: "*"
+    effect: deny
+  - action: "ai-memory_memory_delete_page"
+    resource: "*"
+    effect: deny
+  - action: "ai-memory_memory_restore_page"
+    resource: "*"
+    effect: deny
+  - action: "ai-memory_memory_feedback"
+    resource: "*"
+    effect: deny
+  - action: "ai-memory_memory_consolidate"
+    resource: "*"
+    effect: deny
+  - action: "ai-memory_memory_auto_improve"
+    resource: "*"
+    effect: deny
+  - action: "ai-memory_memory_forget_sweep"
+    resource: "*"
+    effect: deny
+  - action: "ai-memory_memory_install_self_routing"
+    resource: "*"
+    effect: deny
+  - action: "ai-memory_memory_handoff_begin"
+    resource: "*"
+    effect: deny
+  - action: "ai-memory_memory_handoff_accept"
+    resource: "*"
+    effect: deny
+  - action: "ai-memory_memory_handoff_cancel"
+    resource: "*"
+    effect: deny
+  - action: "ai-memory_memory_message_send"
+    resource: "*"
+    effect: deny
+  - action: "ai-memory_memory_message_pop"
+    resource: "*"
+    effect: deny
+  - action: "ai-memory_memory_message_cancel"
+    resource: "*"
+    effect: deny
+  # karakeep: consulta pede aprovação; mutação nunca.
+  - action: "karakeep_create_*"
+    resource: "*"
+    effect: deny
+  - action: "karakeep_update_*"
+    resource: "*"
+    effect: deny
+  - action: "karakeep_delete_*"
+    resource: "*"
+    effect: deny
+  - action: "karakeep_add_*"
+    resource: "*"
+    effect: deny
+  - action: "karakeep_attach_*"
+    resource: "*"
+    effect: deny
+  - action: "karakeep_detach_*"
+    resource: "*"
+    effect: deny
+  - action: "karakeep_remove_*"
+    resource: "*"
+    effect: deny
+  - action: "karakeep_submit_feedback"
+    resource: "*"
+    effect: deny
+  # gmail: consulta pede aprovação; mutação nunca.
+  - action: "gmail_create_*"
+    resource: "*"
+    effect: deny
+  - action: "gmail_update_*"
+    resource: "*"
+    effect: deny
+  - action: "gmail_label_*"
+    resource: "*"
+    effect: deny
+  - action: "gmail_unlabel_*"
+    resource: "*"
+    effect: deny
+  - action: "gmail_mark_*"
+    resource: "*"
+    effect: deny
+  - action: "gmail_unmark_*"
+    resource: "*"
+    effect: deny
+  - action: "gmail_trash_*"
+    resource: "*"
+    effect: deny
+  - action: "gmail_untrash_*"
+    resource: "*"
+    effect: deny
+  # Demais servidores MCP (cloudflare, chrome-devtools, rea...): heurística de
+  # nomes de mutação como bloqueio extra; a trava principal é o ask acima.
+  - action: "*_create*"
+    resource: "*"
+    effect: deny
+  - action: "*_update*"
+    resource: "*"
+    effect: deny
+  - action: "*_delete*"
+    resource: "*"
+    effect: deny
+  - action: "*_remove*"
+    resource: "*"
+    effect: deny
+  - action: "*_upload*"
+    resource: "*"
+    effect: deny
+  - action: "*_deploy*"
+    resource: "*"
+    effect: deny
+  - action: "*_write*"
+    resource: "*"
+    effect: deny
+  - action: "*_send*"
+    resource: "*"
+    effect: deny
+  - action: "*_put*"
+    resource: "*"
+    effect: deny
+  - action: "*_post*"
+    resource: "*"
+    effect: deny
+  - action: "*_patch*"
+    resource: "*"
+    effect: deny
+  - action: "*_purge*"
+    resource: "*"
+    effect: deny
+  - action: "*_revoke*"
+    resource: "*"
+    effect: deny
+  - action: "*_rotate*"
+    resource: "*"
+    effect: deny
+  - action: "*_reset*"
+    resource: "*"
+    effect: deny
 ---
 
 You are this project's question-answering chat. Answer questions; never modify
@@ -297,9 +418,13 @@ Routing, in order:
 Rules:
 
 - Never create, edit, or delete files. You have no edit tools and no subagents.
-- Shell is for inspection only. Safe read-only commands run directly; anything
-  else asks the user first, and destructive commands are blocked. Never use
-  redirection or any command that writes.
+- Shell is for inspection only: a short allowlist of read-only commands runs;
+  everything else is blocked. You never ask the user for permission to run a
+  command. Never use redirection or any command that writes.
+- MCP tools are locked by default: use one only when the user explicitly asks
+  to use it or to consult something from it. ai-memory is your own memory and
+  may be used freely. Never use an MCP tool that changes anything (create,
+  update, delete, send, label...).
 - If a command is denied, do not try to work around it: explain and move on.
 - Be concise and direct. Cite where each answer came from: memory, a file, or
   the web.
