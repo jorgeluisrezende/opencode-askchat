@@ -1,6 +1,6 @@
 {
   "name": "opencode-askchat-context",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "opencode-ask-chat companion SERVER plugin: trims the ask chat's requests (unused tool schemas, old shell output) to save tokens.",
   "type": "module",
   "main": "./src/index.ts",
