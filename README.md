@@ -66,8 +66,13 @@ From a clone:
 Flags: `--model provider/model[#variant]`, `--mode clean|fork`, `--agent ID`,
 `--lang TAG`, `--no-bg`, `--no-context`, `--dir PATH`, `--uninstall`. The
 installer is idempotent: it replaces only its own entry in `cli.json` (and in
-`opencode.json(c)` for the context plugin), keeps existing files, and uses the
-checkout itself when run from a clone.
+`opencode.json(c)` for the context plugin) and keeps existing files.
+
+By default it registers the package as
+`github:jorgeluisrezende/opencode-askchat#main`, so OpenCode updates it on
+startup and every 24h without reinstalling (`opencode plugin check/update`
+forces it). `--dir PATH` is dev mode: it registers a local checkout instead
+and disables auto-update.
 
 ### 3. Manual
 
@@ -76,7 +81,7 @@ checkout itself when run from a clone.
 {
   "plugins": [
     {
-      "package": "/absolute/path/to/opencode-askchat",
+      "package": "github:jorgeluisrezende/opencode-askchat#main",
       "options": {
         "mode": "clean",
         "agent": "ask",
@@ -87,9 +92,11 @@ checkout itself when run from a clone.
 }
 ```
 
-Point `package` at the **package directory**, not at `src/tui.ts`. OpenCode only
-exposes TUI features through a package's `exports` (`"./tui"`), and a bare `.ts`
-file path is treated as a server-only plugin. Then copy
+A package spec (npm name, `github:owner/repo#branch`, or an absolute directory)
+goes in `package` - never `src/tui.ts`. OpenCode only exposes TUI features
+through a package's `exports` (`"./tui"`), and a bare `.ts` file path is treated
+as a server-only plugin. Following a branch (`#main`) makes OpenCode update the
+package automatically; a local directory path pins it. Then copy
 `examples/agents/ask.md` to `~/.config/opencode/agents/` (and optionally
 `examples/commands/ask-bg.md` to `~/.config/opencode/commands/`).
 
@@ -100,7 +107,10 @@ package in `context-plugin/`. Server plugins go in the `plugins` array of
 ```jsonc
 // ~/.config/opencode/opencode.jsonc
 {
-  "plugins": [{ "package": "/absolute/path/to/opencode-askchat/context-plugin", "options": { "agent": "ask" } }]
+  "plugins": [{
+    "package": "github:jorgeluisrezende/opencode-askchat#main::path:context-plugin",
+    "options": { "agent": "ask" }
+  }]
 }
 ```
 
@@ -287,8 +297,12 @@ De um clone:
 Flags: `--model provedor/modelo[#variante]`, `--mode clean|fork`, `--agent ID`,
 `--lang TAG`, `--no-bg`, `--no-context`, `--dir CAMINHO`, `--uninstall`. O
 instalador é idempotente: substitui só a própria entrada no `cli.json` (e no
-`opencode.json(c)` para o plugin de contexto), preserva arquivos existentes e
-usa o próprio checkout quando rodado de um clone.
+`opencode.json(c)` para o plugin de contexto) e preserva arquivos existentes.
+
+Por padrão registra o pacote como
+`github:jorgeluisrezende/opencode-askchat#main`: o OpenCode atualiza no startup
+e a cada 24h, sem reinstalar (`opencode plugin check/update` força). `--dir
+CAMINHO` é modo dev: registra um checkout local e desliga o auto-update.
 
 ### 3. Manual
 
@@ -297,7 +311,7 @@ usa o próprio checkout quando rodado de um clone.
 {
   "plugins": [
     {
-      "package": "/caminho/absoluto/para/opencode-askchat",
+      "package": "github:jorgeluisrezende/opencode-askchat#main",
       "options": {
         "mode": "clean",
         "agent": "ask",
@@ -308,9 +322,11 @@ usa o próprio checkout quando rodado de um clone.
 }
 ```
 
-Aponte `package` para o **diretório do pacote**, não para `src/tui.ts`. O
-OpenCode só expõe recursos de TUI pelos `exports` do pacote (`"./tui"`), e um
-caminho de arquivo `.ts` cru é tratado como plugin só de servidor. Depois copie
+Uma spec de pacote (nome npm, `github:dono/repo#branch` ou diretório absoluto)
+vai em `package` - nunca `src/tui.ts`. O OpenCode só expõe recursos de TUI
+pelos `exports` do pacote (`"./tui"`), e um caminho de arquivo `.ts` cru é
+tratado como plugin só de servidor. Seguir uma branch (`#main`) faz o OpenCode
+atualizar o pacote sozinho; caminho local fica fixo. Depois copie
 `examples/agents/ask.md` para `~/.config/opencode/agents/` (e, se quiser,
 `examples/commands/ask-bg.md` para `~/.config/opencode/commands/`).
 
@@ -321,7 +337,10 @@ array `plugins` do `opencode.json(c)`, não no `cli.json`:
 ```jsonc
 // ~/.config/opencode/opencode.jsonc
 {
-  "plugins": [{ "package": "/caminho/absoluto/para/opencode-askchat/context-plugin", "options": { "agent": "ask" } }]
+  "plugins": [{
+    "package": "github:jorgeluisrezende/opencode-askchat#main::path:context-plugin",
+    "options": { "agent": "ask" }
+  }]
 }
 ```
 

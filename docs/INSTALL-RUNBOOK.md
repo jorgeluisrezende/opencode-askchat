@@ -36,26 +36,21 @@ Regras:
 
    Se `opencode` não existir ou não for V2, pare e avise o usuário.
 
-2. **Baixe o plugin**
+2. **Defina a origem do plugin**
 
-   Destino padrão: `<config>/plugins/opencode-askchat`.
+   Nada é clonado: o OpenCode instala e atualiza o pacote sozinho (no startup e
+   a cada 24h) quando a entrada segue a branch `main`.
 
    ```sh
    CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
-   PLUGIN_DIR="$CONFIG/plugins/opencode-askchat"
-   mkdir -p "$CONFIG/plugins"
-   if [ -d "$PLUGIN_DIR/.git" ]; then
-     git -C "$PLUGIN_DIR" pull --ff-only
-   elif git --version >/dev/null 2>&1; then
-     git clone --depth 1 https://github.com/jorgeluisrezende/opencode-askchat.git "$PLUGIN_DIR"
-   else
-     mkdir -p "$PLUGIN_DIR"
-     curl -fsSL https://codeload.github.com/jorgeluisrezende/opencode-askchat/tar.gz/HEAD \
-       | tar xz --strip-components=1 -C "$PLUGIN_DIR"
-   fi
+   PLUGIN_SPEC="github:jorgeluisrezende/opencode-askchat#main"
+   CONTEXT_SPEC="$PLUGIN_SPEC::path:context-plugin"
+   RAW_BASE="https://raw.githubusercontent.com/jorgeluisrezende/opencode-askchat/main"
    ```
 
-   Confira que `"$PLUGIN_DIR/src/tui.ts"` existe.
+   Se existir um clone antigo em `$CONFIG/plugins/opencode-askchat`, remova-o
+   (`rm -rf`) depois de trocar as entradas de config: ele seria
+   auto-descoberto e carregaria o plugin em dobro.
 
 3. **Instale o agente ask (opcional, mas recomendado)**
 
@@ -64,14 +59,15 @@ Regras:
    if [ -f "$CONFIG/agents/ask.md" ]; then
      echo "agente ask já existe; mantenha o do usuário"
    else
-     cp "$PLUGIN_DIR/examples/agents/ask.md" "$CONFIG/agents/ask.md"
+     curl -fsSL "$RAW_BASE/examples/agents/ask.md" -o "$CONFIG/agents/ask.md"
    fi
    ```
 
    O agente é enxuto: sem edição, sem subagentes, sem skills; o shell é só de
-   inspeção (comandos de leitura rodam direto, o resto pede aprovação,
-   destrutivos são negados) e ele pode usar web. Se o usuário quiser outro
-   agente, use `options.agent` no passo 5.
+   inspeção (uma allowlist curta de leitura roda direto e o resto é negado -
+   nunca pede aprovação), o MCP fica travado atrás de aprovação exceto
+   ai-memory, e ele pode usar web. Se o usuário quiser outro agente, use
+   `options.agent` no passo 5.
 
 4. **Instale o comando `/ask-bg` (opcional)**
 
@@ -80,7 +76,7 @@ Regras:
    if [ -f "$CONFIG/commands/ask-bg.md" ]; then
      echo "comando já existe; mantenha o do usuário"
    else
-     cp "$PLUGIN_DIR/examples/commands/ask-bg.md" "$CONFIG/commands/ask-bg.md"
+     curl -fsSL "$RAW_BASE/examples/commands/ask-bg.md" -o "$CONFIG/commands/ask-bg.md"
    fi
    ```
 
@@ -89,12 +85,12 @@ Regras:
    Arquivo: `$CONFIG/cli.json` (crie `{}` se não existir).
 
    Leia o JSON, preserve todas as chaves existentes, remova qualquer entrada
-   de `plugins` cujo `package` seja igual a `$PLUGIN_DIR` (ou termine em
-   `/opencode-askchat`), e adicione:
+   de `plugins` que pertença a este projeto (package contendo
+   `opencode-askchat`, com ou sem `#branch`/`::path:`), e adicione:
 
    ```json
    {
-     "package": "<PLUGIN_DIR absoluto>",
+     "package": "github:jorgeluisrezende/opencode-askchat#main",
      "options": {
        "mode": "clean",
        "agent": "ask",
@@ -107,8 +103,8 @@ Regras:
 
    Observações:
 
-   - `package` deve apontar para o **diretório** do pacote (com
-     `package.json`), nunca para `src/tui.ts`.
+   - `package` é a spec do pacote (npm, `github:dono/repo#branch` ou diretório
+     absoluto para modo dev), nunca `src/tui.ts`.
    - `model` é opcional; formato `provedor/modelo` ou
      `provedor/modelo#variante`. Sem `model`, a sessão usa o modelo padrão.
    - `lang` é opcional (tag de idioma, ex.: `"pt-BR"`): injeta uma diretiva
@@ -125,11 +121,11 @@ Regras:
 
    O hook que poda tokens é um plugin de **servidor**: vai no array `plugins`
    do `opencode.json(c)` (se o arquivo tiver comentários JSONC, faça backup
-   antes; preserve todas as outras chaves). O mesmo diretório de pacote serve.
+   antes; preserve todas as outras chaves).
 
    ```json
    {
-     "package": "<PLUGIN_DIR>/context-plugin (absoluto)",
+     "package": "github:jorgeluisrezende/opencode-askchat#main::path:context-plugin",
      "options": { "agent": "ask" }
    }
    ```
@@ -152,8 +148,10 @@ Regras:
 6. **Finalize**
 
    - Mostre o diff/resumo do `cli.json` (e do `opencode.json(c)`, se alterado).
-   - Peça ao usuário para **reiniciar o TUI** (plugins TUI só carregam no
-     start).
+   - Peça ao usuário para **reiniciar o TUI** uma vez (plugins TUI só carregam
+     no start).
+   - Daqui pra frente as atualizações são automáticas (segue `main`); para
+     forçar: `opencode plugin check` / `opencode plugin update`.
    - Verificação: `/ask` deve abrir uma aba "Chat ask"; `/ask-fork` deve
      forkar a sessão atual; `/ask-bg pergunta` deve responder em background.
    - Se algo falhar: abra `/plugins` no TUI (mostra estado/erro de cada
@@ -161,7 +159,7 @@ Regras:
 
 ### Rollback
 
-- Reverter: remova as entradas do `cli.json` e do `opencode.json(c)` e apague
-  `$PLUGIN_DIR`.
+- Reverter: remova as entradas do `cli.json` e do `opencode.json(c)` e rode
+  `opencode plugin remove github:jorgeluisrezende/opencode-askchat#main`.
 - Instalador automático alternativo: `install.sh` (mesmo resultado) ou
   `install.sh --uninstall`.

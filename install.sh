@@ -6,12 +6,16 @@
 #                [--agent ID] [--lang TAG] [--no-bg] [--no-context]
 #                [--dir CAMINHO] [--uninstall]
 #
-# Rodando do repositório, usa o próprio checkout como plugin.
-# Rodando via curl | bash, clona para ~/.config/opencode/plugins/opencode-askchat.
+# Rodando via curl | bash, instala como pacote gerenciado pelo OpenCode
+# (github:...#main), que se atualiza sozinho. Use --dir para modo dev.
 set -euo pipefail
 
 REPO_URL="${ASKCHAT_REPO_URL:-https://github.com/jorgeluisrezende/opencode-askchat.git}"
+BRANCH="${ASKCHAT_BRANCH:-main}"
 NAME="opencode-askchat"
+REPO_SLUG="$(printf '%s' "$REPO_URL" | sed -E 's#^.*github\.com[:/]##; s#\.git$##')"
+GIT_SPEC="github:$REPO_SLUG#$BRANCH"
+RAW_BASE="https://raw.githubusercontent.com/$REPO_SLUG/$BRANCH"
 
 MODEL=""
 MODE="clean"
@@ -35,8 +39,8 @@ opencodeaskchat installer
   --no-bg                             Não instalar o comando /ask-bg
   --no-context                        Não instalar o plugin de contexto (poda
                                       de tokens) no opencode.jsonc
-  --dir CAMINHO                       Diretório do plugin (padrão: o próprio repo ou
-                                      ~/.config/opencode/plugins/opencode-askchat)
+  --dir CAMINHO                       Modo dev: registra um checkout local
+                                      (sem atualização automática)
   --uninstall                         Remove a entrada do cli.json e o clone do plugin
   -h, --help                          Esta ajuda
 EOF
@@ -90,7 +94,7 @@ fi
 merge_cli_json() {
   local action="$1"
   if command -v python3 >/dev/null 2>&1; then
-    python3 - "$CLI_JSON" "$PLUGIN_DIR" "$MODE" "$AGENT" "$MODEL" "$LANG_TAG" "$action" <<'PY'
+    python3 - "$CLI_JSON" "$TARGET" "$MODE" "$AGENT" "$MODEL" "$LANG_TAG" "$action" <<'PY'
 import json, os, sys
 
 path, pkg, mode, agent, model, lang, action = sys.argv[1:8]
@@ -113,17 +117,22 @@ def target_of(item):
         return item.get("package")
     return item
 
+def normalize(value):
+    return value.split("::path:")[0].split("#")[0].rstrip("/")
+
 def is_ours(item):
     target = target_of(item)
     if not isinstance(target, str):
         return False
-    if os.path.abspath(os.path.expanduser(target.rstrip("/"))) == os.path.abspath(os.path.expanduser(pkg.rstrip("/"))):
+    core = normalize(target)
+    if core == normalize(pkg):
         return True
-    return os.path.basename(target.rstrip("/")) in ("opencode-askchat", "opencodeaskchat")
-
-def is_our_clone(item):
-    target = target_of(item)
-    return isinstance(target, str) and os.path.basename(target.rstrip("/")) in ("opencode-askchat", "opencodeaskchat")
+    if os.path.abspath(os.path.expanduser(core)) == os.path.abspath(os.path.expanduser(normalize(pkg))):
+        return True
+    return any(
+        part in ("opencode-askchat", "opencodeaskchat")
+        for part in core.replace("\\", "/").split("/")
+    )
 
 kept = [item for item in plugins if not is_ours(item)]
 
@@ -144,7 +153,7 @@ os.replace(tmp, path)
 print("• cli.json %s: %s" % ("atualizado" if action == "install" else "limpo", path))
 PY
   elif command -v node >/dev/null 2>&1; then
-    node - "$CLI_JSON" "$PLUGIN_DIR" "$MODE" "$AGENT" "$MODEL" "$LANG_TAG" "$action" <<'JS'
+    node - "$CLI_JSON" "$TARGET" "$MODE" "$AGENT" "$MODEL" "$LANG_TAG" "$action" <<'JS'
 const fs = require("fs"), path = require("path")
 const [file, pkg, mode, agent, model, lang, action] = process.argv.slice(2)
 let data = {}
@@ -153,13 +162,16 @@ if (fs.existsSync(file)) {
 }
 let plugins = Array.isArray(data.plugins) ? data.plugins : []
 const targetOf = (item) => (item && typeof item === "object" ? item.package : item)
-const same = (a, b) => path.resolve(String(a).replace(/\/+$/, "")) === path.resolve(String(b).replace(/\/+$/, ""))
-const base = (a) => path.basename(String(a).replace(/\/+$/, ""))
+const normalize = (a) => String(a).split("::path:")[0].split("#")[0].replace(/\/+$/, "")
+const ours = (target) => {
+  const core = normalize(target)
+  if (core === normalize(pkg)) return true
+  if (path.resolve(core) === path.resolve(normalize(pkg))) return true
+  return core.replace(/\\/g, "/").split("/").some((part) => part === "opencode-askchat" || part === "opencodeaskchat")
+}
 const kept = plugins.filter((item) => {
   const target = targetOf(item)
-  if (typeof target !== "string") return true
-  if (same(target, pkg)) return false
-  return base(target) !== "opencode-askchat" && base(target) !== "opencodeaskchat"
+  return typeof target !== "string" || !ours(target)
 })
 if (action === "install") {
   const options = { mode, agent }
@@ -174,7 +186,7 @@ JS
   else
     echo "! preciso de python3 ou node para editar o cli.json." >&2
     echo "  Adicione manualmente em $CLI_JSON:" >&2
-    echo '  "plugins": [{ "package": "'"$PLUGIN_DIR"'", "options": { "mode": "'"$MODE"'", "agent": "'"$AGENT"'" } }]' >&2
+    echo '  "plugins": [{ "package": "'"$TARGET"'", "options": { "mode": "'"$MODE"'", "agent": "'"$AGENT"'" } }]' >&2
     [ -n "$LANG_TAG" ] && echo '  (adicione "lang": "'"$LANG_TAG"'" às options)' >&2
     exit 1
   fi
@@ -240,13 +252,22 @@ if not isinstance(plugins, list):
 def target_of(item):
     return item.get("package") if isinstance(item, dict) else item
 
+def normalize(value):
+    return value.split("::path:")[0].split("#")[0].rstrip("/")
+
 def is_ours(item):
     target = target_of(item)
     if not isinstance(target, str):
         return False
-    if os.path.abspath(os.path.expanduser(target.rstrip("/"))) == os.path.abspath(os.path.expanduser(pkg.rstrip("/"))):
+    core = normalize(target)
+    if core == normalize(pkg):
         return True
-    return os.path.basename(target.rstrip("/")) in ("opencode-askchat", "opencodeaskchat")
+    if os.path.abspath(os.path.expanduser(core)) == os.path.abspath(os.path.expanduser(normalize(pkg))):
+        return True
+    return any(
+        part in ("opencode-askchat", "opencodeaskchat")
+        for part in core.replace("\\", "/").split("/")
+    )
 
 kept = [item for item in plugins if not is_ours(item)]
 if action == "install":
@@ -271,8 +292,15 @@ PY
 
 if [ "$UNINSTALL" = "1" ]; then
   PLUGIN_DIR="${DIR_OVERRIDE:-$CONFIG_DIR/plugins/$NAME}"
+  if [ -n "$DIR_OVERRIDE" ]; then
+    TARGET="$DIR_OVERRIDE"
+    CONTEXT_TARGET="$DIR_OVERRIDE/context-plugin"
+  else
+    TARGET="$GIT_SPEC"
+    CONTEXT_TARGET="$GIT_SPEC::path:context-plugin"
+  fi
   merge_cli_json uninstall
-  merge_opencode_json uninstall "$PLUGIN_DIR/context-plugin"
+  merge_opencode_json uninstall "$CONTEXT_TARGET"
   case "$PLUGIN_DIR" in
     "$CONFIG_DIR"/plugins/*) rm -rf "$PLUGIN_DIR"; echo "• removido $PLUGIN_DIR" ;;
     *) echo "• mantendo $PLUGIN_DIR (fora de $CONFIG_DIR/plugins)" ;;
@@ -286,55 +314,68 @@ if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
   SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fi
 
+EXAMPLES_DIR=""
 if [ -n "$DIR_OVERRIDE" ]; then
+  # Modo dev: checkout local registrado direto, sem auto-update.
   PLUGIN_DIR="$DIR_OVERRIDE"
-elif [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/src/tui.ts" ]; then
-  PLUGIN_DIR="$SCRIPT_DIR"
-  echo "• usando o checkout local: $PLUGIN_DIR"
+  [ -f "$PLUGIN_DIR/src/tui.ts" ] || { echo "! plugin não encontrado em $PLUGIN_DIR" >&2; exit 1; }
+  TARGET="$PLUGIN_DIR"
+  CONTEXT_TARGET="$PLUGIN_DIR/context-plugin"
+  [ -d "$PLUGIN_DIR/examples" ] && EXAMPLES_DIR="$PLUGIN_DIR/examples"
 else
-  PLUGIN_DIR="$CONFIG_DIR/plugins/$NAME"
-  mkdir -p "$CONFIG_DIR/plugins"
-  if [ -d "$PLUGIN_DIR/.git" ]; then
-    git -C "$PLUGIN_DIR" pull --ff-only
-  elif command -v git >/dev/null 2>&1; then
-    git clone --depth 1 "$REPO_URL" "$PLUGIN_DIR"
-  else
-    SLUG="$(printf '%s' "$REPO_URL" | sed -E 's#^.*github\.com[:/]##; s#\.git$##')"
-    mkdir -p "$PLUGIN_DIR"
-    curl -fsSL "https://codeload.github.com/$SLUG/tar.gz/HEAD" | tar xz --strip-components=1 -C "$PLUGIN_DIR"
+  # Modo package: o OpenCode instala e atualiza (startup + a cada 24h).
+  TARGET="$GIT_SPEC"
+  CONTEXT_TARGET="$GIT_SPEC::path:context-plugin"
+  if [ -d "$CONFIG_DIR/plugins/$NAME" ]; then
+    rm -rf "$CONFIG_DIR/plugins/$NAME"
+    echo "• removido clone antigo: $CONFIG_DIR/plugins/$NAME (agora o OpenCode gerencia o pacote)"
+  fi
+  if [ -n "$SCRIPT_DIR" ] && [ -d "$SCRIPT_DIR/examples" ]; then
+    EXAMPLES_DIR="$SCRIPT_DIR/examples"
   fi
 fi
 
-[ -f "$PLUGIN_DIR/src/tui.ts" ] || { echo "! plugin não encontrado em $PLUGIN_DIR" >&2; exit 1; }
+install_example() {
+  local rel="$1" dest="$2" label="$3"
+  if [ -f "$dest" ]; then
+    echo "• $label já existe — mantendo o seu"
+    return 0
+  fi
+  if [ -n "$EXAMPLES_DIR" ] && [ -f "$EXAMPLES_DIR/$rel" ]; then
+    cp "$EXAMPLES_DIR/$rel" "$dest"
+  elif command -v curl >/dev/null 2>&1; then
+    if ! curl -fsSL "$RAW_BASE/examples/$rel" -o "$dest"; then
+      rm -f "$dest"
+      echo "! falha ao baixar $rel de $RAW_BASE" >&2
+      return 1
+    fi
+  else
+    echo "! sem examples locais e sem curl: instale $rel à mão" >&2
+    return 0
+  fi
+  echo "• $label instalado"
+}
 
 mkdir -p "$CONFIG_DIR/agents" "$CONFIG_DIR/commands"
-if [ -f "$CONFIG_DIR/agents/ask.md" ]; then
-  echo "• agente ask já existe — mantendo o seu"
-else
-  cp "$PLUGIN_DIR/examples/agents/ask.md" "$CONFIG_DIR/agents/ask.md"
-  echo "• agente ask instalado"
-fi
-
+install_example "agents/ask.md" "$CONFIG_DIR/agents/ask.md" "agente ask"
 if [ "$WITH_BG" = "1" ]; then
-  if [ -f "$CONFIG_DIR/commands/ask-bg.md" ]; then
-    echo "• comando /ask-bg já existe — mantendo o seu"
-  else
-    cp "$PLUGIN_DIR/examples/commands/ask-bg.md" "$CONFIG_DIR/commands/ask-bg.md"
-    echo "• comando /ask-bg instalado"
-  fi
+  install_example "commands/ask-bg.md" "$CONFIG_DIR/commands/ask-bg.md" "comando /ask-bg"
 fi
 
 merge_cli_json install
 if [ "$WITH_CONTEXT" = "1" ]; then
-  merge_opencode_json install "$PLUGIN_DIR/context-plugin"
+  merge_opencode_json install "$CONTEXT_TARGET"
 fi
 
 echo
-echo "✔ Pronto. Reinicie o OpenCode (TUI) e teste:"
+echo "✔ Pronto. Reinicie o OpenCode (TUI) uma vez e teste:"
 echo "   /ask            → chat limpo"
 echo "   /ask-fork       → fork da sessão atual"
 echo "   /ask-bg pergunta → pergunta relâmpago em background"
 if [ -n "$MODEL" ]; then echo "   modelo fixo: $MODEL"; fi
 if [ -n "$LANG_TAG" ]; then echo "   idioma fixo das respostas: $LANG_TAG"; fi
 if [ "$WITH_CONTEXT" = "1" ]; then echo "   poda de tokens (contexto): ativa no opencode.json"; fi
+if [ -z "$DIR_OVERRIDE" ]; then
+  echo "   update: automático ao abrir (segue $BRANCH); force com: opencode plugin update"
+fi
 exit 0

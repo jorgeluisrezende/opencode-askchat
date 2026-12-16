@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+GIT_SPEC = "github:jorgeluisrezende/opencode-askchat#main"
 
 
 class TestInstallLang(unittest.TestCase):
@@ -21,10 +22,18 @@ class TestInstallLang(unittest.TestCase):
         data = json.loads((cfg / "opencode" / "cli.json").read_text())
         entries = [
             p for p in data["plugins"]
-            if isinstance(p, dict) and str(p.get("package", "")).endswith("opencode-askchat")
+            if isinstance(p, dict) and "opencode-askchat" in str(p.get("package", ""))
         ]
         self.assertEqual(len(entries), 1, f"expected one askchat entry, got {entries}")
         return entries[0]
+
+    def test_entry_uses_git_spec_for_auto_update(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "config"
+            result = self._install(cfg)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            entry = self._plugin_entry(cfg)
+            self.assertEqual(entry["package"], GIT_SPEC)
 
     def test_lang_flag_sets_option(self):
         with tempfile.TemporaryDirectory() as tmp:

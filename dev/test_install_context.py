@@ -12,6 +12,8 @@ import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+GIT_SPEC = "github:jorgeluisrezende/opencode-askchat#main"
+CONTEXT_SPEC = GIT_SPEC + "::path:context-plugin"
 
 
 class TestInstallContext(unittest.TestCase):
@@ -43,7 +45,33 @@ class TestInstallContext(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             entries = self._askchat_entries(cfg)
             self.assertEqual(len(entries), 1, f"expected one context entry, got {entries}")
+            self.assertEqual(entries[0]["package"], CONTEXT_SPEC)
             self.assertEqual(entries[0]["options"].get("agent"), "ask")
+
+    def test_migrates_local_path_entry_and_old_clone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "config"
+            config = self._config(cfg)
+            config.parent.mkdir(parents=True)
+            old_clone = cfg / "opencode" / "plugins" / "opencode-askchat"
+            (old_clone / "src").mkdir(parents=True)
+            (old_clone / "src" / "tui.ts").write_text("// old checkout")
+            config.write_text(json.dumps({
+                "plugins": [{"package": str(old_clone / "context-plugin")}],
+            }, indent=2))
+            cli = cfg / "opencode" / "cli.json"
+            cli.write_text(json.dumps({
+                "plugins": [{"package": str(old_clone), "options": {"mode": "clean"}}],
+            }, indent=2))
+
+            result = self._install(cfg)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+            self.assertFalse(old_clone.exists(), "clone antigo deveria ser removido")
+            entries = self._askchat_entries(cfg)
+            self.assertEqual([e["package"] for e in entries], [CONTEXT_SPEC])
+            cli_entries = json.loads(cli.read_text())["plugins"]
+            self.assertEqual([e["package"] for e in cli_entries], [GIT_SPEC])
 
     def test_no_context_flag_skips(self):
         with tempfile.TemporaryDirectory() as tmp:
